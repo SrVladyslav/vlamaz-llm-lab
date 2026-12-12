@@ -1,0 +1,55 @@
+[project]
+name = "vlamaz-llm-lab"
+version = "0.1.0"
+description = "Experiments and benchmarks with LLMs"
+readme = "README.md"
+authors = [
+    { name = "Vladyslav", email = "srvladys@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "accelerate>=1.16.0",
+    "bitsandbytes>=0.51.0",
+    "datasets>=5.2.0",
+    "evaluate>=0.4.6",
+    "huggingface-hub>=2.7.0",
+    "langchain>=1.6.0",
+    "langchain-community>=0.4.2",
+    "langchain-huggingface>=1.3.0",
+    "langgraph>=1.3.3",
+    "peft>=0.22.0",
+    "pyyaml>=6.0.4",
+    "safetensors>=0.8.0",
+    "sentence-transformers>=6.3.0",
+    "sentencepiece>=0.2.3",
+    "tokenizers>=0.23.3",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
+    "transformers>=5.27.1",
+    "trl>=1.20.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["paths.py", "src", "trust_me_bro_benchmarks"]
+dev-mode-dirs = ["."]
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu132", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cu132", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
