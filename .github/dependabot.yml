@@ -1,0 +1,7 @@
+# Dependabot opens a PR when a new version is there: the CI is not getting old
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

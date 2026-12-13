@@ -1,4 +1,6 @@
 from src.config import ModelConfig
+import pytest
+import torch
 
 
 def tiny_config(**overrides) -> ModelConfig:
@@ -12,3 +14,8 @@ def tiny_config(**overrides) -> ModelConfig:
         "num_attention_heads": 4,
     }
     return ModelConfig(**(values | overrides))
+
+
+@pytest.fixture(autouse=True)
+def _seed() -> None:
+    torch.manual_seed(0)  # For deterministic testing

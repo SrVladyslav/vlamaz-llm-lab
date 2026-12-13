@@ -26,14 +26,17 @@ On Windows, run these from Git Bash.
 ├── src/
 │   ├── config.py            # model and training configuration
 │   └── model/
+│       ├── attention.py     # attention function (layers in progress)
+│       ├── cache.py         # KV cache
 │       ├── norm.py          # LayerNorm and RMSNorm
 │       └── positional.py    # positional encodings
 ├── tests/
-│   ├── conftest.py          # small model config shared by the tests
+│   ├── conftest.py          # small model config and fixed seed for the tests
 │   ├── test_config.py
 │   ├── test_norm.py
 │   └── test_positional.py
 ├── questions/
+│   ├── cache.md             # questions and answers about the KV cache
 │   └── rope.md              # questions and answers about RoPE
 ├── benchmarks/              # benchmarks (empty for now)
 ├── scripts/
@@ -50,17 +53,22 @@ On Windows, run these from Git Bash.
 **Positional encodings** ([src/model/positional.py](src/model/positional.py)):
 
 | Encoding   | Kind     | Code                                        |
-|------------|----------|---------------------------------------------|
+| ---------- | -------- | ------------------------------------------- |
 | Learned    | absolute | `LearnedPositionalEmbedding`                |
 | Sinusoidal | absolute | `SinusoidalPositionalEmbedding`             |
 | RoPE       | relative | `RotaryEmbedding`, applied to `q` and `k`   |
 | ALiBi      | relative | `alibi_bias`, added to the attention scores |
 
-`make_absolute_pos` builds the absolute one selected by `position_embedding_type`, and returns `None` for `rope`, `alibi` and `none`. RoPE and ALiBi are not connected to an attention layer yet, because there is none so far.
+`make_absolute_pos` builds the absolute one selected by `position_embedding_type`, and returns `None` for `rope`, `alibi` and `none`.
+
+**Attention** ([src/model/attention.py](src/model/attention.py), in progress): `attend` computes scaled dot-product attention, causal or not, with the `eager` or `sdpa` implementation. It accepts an additive bias, such as ALiBi, and more keys than queries, as needed with a KV cache. The layers, `LabAttention` and `LabMLAttention`, are still empty placeholders, so RoPE and the KV cache are not connected yet.
+
+**KV cache** ([src/model/cache.py](src/model/cache.py)): `KVCache` keeps one dictionary of tensors per layer, `cache_append` adds the tensors of the new tokens to it, and `num_bytes` reports its size.
 
 ## Study notes
 
 - [RoPE: questions and answers](questions/rope.md)
+- [KV cache: questions and answers](questions/cache.md)
 
 ## Configuration
 
@@ -92,7 +100,19 @@ All fields and their defaults are in [src/config.py](src/config.py).
 - [x] LayerNorm and RMSNorm, with tests
 - [x] Positional encodings (learned, sinusoidal, RoPE, ALiBi)
 - [x] Tests for the sinusoidal, RoPE and ALiBi encodings
+- [x] KV cache
+- [ ] Attention layers (MHA / MQA / GQA)
+- [ ] MLA
+- [ ] Tests for the attention and the KV cache
+
+## A note on comments
+
+This is a learning repo, so much of the code is commented more heavily than usual. The comments help me understand why things work the way they do, and let me refresh the maths when I come back to them. Today's LLMs are a great help in explaining these concepts.
+
+If you need fast, ready-to-use code for your project, check out [Hugging Face Transformers](https://github.com/huggingface/transformers).
 
 ## License
 
 [MIT](LICENSE)
+
+<!-- ![CI](https://github.com/sr_vladyslav/llm-lab/actions/workflows/ci.yml/badge.svg) -->
