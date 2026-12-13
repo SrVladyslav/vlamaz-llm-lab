@@ -24,16 +24,43 @@ On Windows, run these from Git Bash.
 ```
 .
 ├── src/
-│   └── config.py        # model and training configuration
+│   ├── config.py            # model and training configuration
+│   └── model/
+│       ├── norm.py          # LayerNorm and RMSNorm
+│       └── positional.py    # positional encodings
 ├── tests/
-│   └── test_config.py   # tests for the configuration
-├── benchmarks/          # benchmarks (empty for now)
+│   ├── conftest.py          # small model config shared by the tests
+│   ├── test_config.py
+│   ├── test_norm.py
+│   └── test_positional.py
+├── questions/
+│   └── rope.md              # questions and answers about RoPE
+├── benchmarks/              # benchmarks (empty for now)
 ├── scripts/
 │   ├── test.sh
 │   └── push.sh
-├── paths.py             # project paths
-└── pyproject.toml       # dependencies and pytest settings
+├── paths.py                 # project paths
+└── pyproject.toml           # dependencies and pytest settings
 ```
+
+## Model components
+
+**Normalization** ([src/model/norm.py](src/model/norm.py)): `LayerNorm` and `RMSNorm`. `make_norm` picks one from the `norm_type` field.
+
+**Positional encodings** ([src/model/positional.py](src/model/positional.py)):
+
+| Encoding   | Kind     | Code                                        |
+|------------|----------|---------------------------------------------|
+| Learned    | absolute | `LearnedPositionalEmbedding`                |
+| Sinusoidal | absolute | `SinusoidalPositionalEmbedding`             |
+| RoPE       | relative | `RotaryEmbedding`, applied to `q` and `k`   |
+| ALiBi      | relative | `alibi_bias`, added to the attention scores |
+
+`make_absolute_pos` builds the absolute one selected by `position_embedding_type`, and returns `None` for `rope`, `alibi` and `none`. RoPE and ALiBi are not connected to an attention layer yet, because there is none so far.
+
+## Study notes
+
+- [RoPE: questions and answers](questions/rope.md)
 
 ## Configuration
 
@@ -62,6 +89,9 @@ All fields and their defaults are in [src/config.py](src/config.py).
 - [x] Configuration from YAML, with overrides
 - [x] Tests for the configuration
 - [x] Test and push scripts
+- [x] LayerNorm and RMSNorm, with tests
+- [x] Positional encodings (learned, sinusoidal, RoPE, ALiBi)
+- [x] Tests for the sinusoidal, RoPE and ALiBi encodings
 
 ## License
 
