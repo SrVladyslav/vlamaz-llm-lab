@@ -1,0 +1,111 @@
+\section{Coming next: the MLP}
+\label{sec:mlp}
+
+\begin{careful}[Not in the repository yet]
+There is no MLP module in \texttt{src/model} at the time of writing. This section describes the standard designs
+that the fields already in \texttt{src/config.py} point to. Check it against the real code once it exists.
+\end{careful}
+
+\subsection{The idea}
+
+Attention moves information between tokens. The MLP (feed-forward network) then works on each token \emph{alone},
+with the same weights at every position: expand to a larger space, apply a non-linearity, come back.
+
+\subsection{The classic MLP}
+
+\[
+  \mathrm{MLP}(x)=W_2\,\phi(W_1x),\qquad W_1:C\to d_{ff},\quad W_2:d_{ff}\to C,\quad d_{ff}\approx 4C .
+\]
+(\code{mlp_bias=False}; with biases, add $b_1$ and $b_2$.) Vaswani et al.\ use $\phi=$ ReLU with $C=512$ and
+$d_{ff}=2048$. GPT-style models use the smoother GELU.
+
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=1cm,arr/.style={-{Stealth[length=2mm]},muted,line width=0.8pt}]
+  \foreach \i in {0,...,3}{\node[circle,fill=cX,inner sep=2.6pt] (a\i) at (0,\i*0.6+1.2) {};}
+  \foreach \i in {0,...,9}{\node[circle,fill=cP,inner sep=2.6pt] (b\i) at (3.5,\i*0.5) {};}
+  \foreach \i in {0,...,3}{\node[circle,fill=cX,inner sep=2.6pt] (c\i) at (7,\i*0.6+1.2) {};}
+  \foreach \i in {0,...,3}{\foreach \j in {0,...,9}{
+    \draw[cQ!35,very thin] (a\i)--(b\j); \draw[cV!35,very thin] (b\j)--(c\i);}}
+  \node[font=\footnotesize,text=cQ] at (1.7,5) {$W_1$};
+  \node[font=\footnotesize] at (3.5,5) {$\phi$};
+  \node[font=\footnotesize,text=cV] at (5.3,5) {$W_2$};
+  \node[font=\scriptsize,text=muted] at (0,0.6) {$C$};
+  \node[font=\scriptsize,text=muted] at (7,0.6) {$C$};
+  \node[font=\scriptsize,text=muted] at (3.5,-0.5) {$d_{ff}\approx 4C$};
+\end{tikzpicture}
+\figcap{Expand, bend, contract. Without $\phi$ the two matrices would collapse into one, $W_2W_1$, and the block
+could only be linear.}
+\end{panel}
+
+\subsection{The activations in \texttt{hidden\_act}}
+
+\begin{align*}
+  \mathrm{ReLU}(x)&=\max(0,x) & \mathrm{GELU}(x)&=x\,\Phi(x) & \mathrm{SiLU}(x)&=x\,\sigma(x)
+\end{align*}
+$\Phi$ is the cumulative distribution of the standard normal and $\sigma$ the logistic function. GELU and SiLU
+scale the input by ``how much it passes'', instead of cutting at zero.
+
+\begin{panel}
+\begin{tikzpicture}[x=1.3cm,y=0.9cm]
+  \draw[muted!60] (-4,0)--(3.2,0) (0,-0.6)--(0,3.2);
+  \foreach \t in {-3,-2,-1,1,2,3}{\draw[muted!60] (\t,0.06)--(\t,-0.06);
+    \node[font=\scriptsize,text=muted] at (\t,-0.75) {\t};}
+  \draw[cO,line width=1.6pt] (-4,0)--(0,0)--(3,3);
+  \draw[cQ,line width=1.6pt,domain=-4:3,samples=90] plot (\x,{0.5*\x*(1+tanh(0.7979*(\x+0.044715*\x*\x*\x)))});
+  \draw[cV,line width=1.6pt,domain=-4:3,samples=90] plot (\x,{\x/(1+exp(-\x))});
+  \node[font=\footnotesize,text=cO,anchor=west] at (3.3,3) {ReLU};
+  \node[font=\footnotesize,text=cQ,anchor=west] at (3.3,2.45) {GELU};
+  \node[font=\footnotesize,text=cV,anchor=west] at (3.3,1.9) {SiLU};
+\end{tikzpicture}
+\figcap{The smooth activations dip slightly below zero and have no corner at the origin (GELU drawn with the
+approximation given by Hendrycks and Gimpel).}
+\end{panel}
+
+\subsection{The gated MLP (SwiGLU)}
+
+Two parallel expansions, one acting as a gate on the other, element by element ($\odot$):
+\[
+  \mathrm{SwiGLU}(x)=W_2\big(\mathrm{SiLU}(W_gx)\odot W_1x\big).
+\]
+
+\begin{panel}
+\begin{tikzpicture}[x=1.4cm,y=0.6cm]
+  \foreach \col/\x/\head/\a/\b/\c in {cQ/0/{$W_gx$}/{2.00}/{$-$3.00}/{0.50},
+                                      cQ/2/{SiLU}/{1.76}/{$-$0.14}/{0.31},
+                                      cV/4.6/{$W_1x$}/{1.00}/{2.00}/{$-$1.00},
+                                      cO/7.2/{product}/{1.76}/{$-$0.28}/{$-$0.31}}{
+    \node[font=\footnotesize,text=\col] at (\x+0.45,0.6) {\head};
+    \foreach \v [count=\i from 0] in {\a,\b,\c}{
+      \draw[\col,fill=\col!25!panelbg] (\x,-\i) rectangle ++(0.9,-0.9);
+      \node[font=\scriptsize] at (\x+0.45,-\i-0.45) {\v};}}
+  \draw[-{Stealth[length=2mm]},muted] (1.1,-1.45)--(1.8,-1.45);
+  \node at (3.75,-1.45) {$\odot$};
+  \node at (6.35,-1.45) {$=$};
+\end{tikzpicture}
+\figcap{A gate near zero silences a feature; a large one lets it through, even amplified.}
+\end{panel}
+
+\textbf{Sizes.} A gated MLP has three matrices instead of two. To keep the same parameter count,
+$d_{ff}$ is reduced by a factor $2/3$: from $4C$ to $8C/3$, which is what \code{intermediate_size = 0} (automatic)
+promises in the config. For $C=128$: $2\cdot128\cdot512=131072$ weights against $3\cdot128\cdot341=130944$.
+
+\begin{paper}
+Shazeer (2020), \emph{GLU Variants Improve Transformer}: with parameters and computation matched, the GEGLU and
+SwiGLU variants gave the best perplexities on T5. The paper's own comment on why they work is that it offers no
+explanation.
+\end{paper}
+
+\subsection{Mixture of experts}
+
+The config also has \code{mlp_type="moe"}: several MLPs, and a small router that sends each token to a few of
+them (\code{num_experts_per_tok}). More parameters in total for similar work per token. DeepSeek-V2 combines MoE
+with MLA. It deserves its own chapter when the code arrives.
+
+\proscons{
+  \item Where most of a Transformer's non-linear processing happens.
+  \item Independent per token, so trivially parallel.
+  \item Gated versions improve quality at equal cost.
+}{
+  \item Holds a large share of the parameters and computation.
+  \item Gating adds a third matrix.
+}

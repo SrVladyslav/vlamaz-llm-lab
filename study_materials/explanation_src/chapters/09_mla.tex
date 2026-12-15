@@ -1,0 +1,142 @@
+\section{Multi-head latent attention: \texttt{LabMLAttention}}
+\label{sec:mla}
+
+\subsection{The idea}
+
+GQA saves memory by having \emph{fewer} key/value heads. MLA (DeepSeek-V2) keeps all $H$ of them but observes
+that they can be rebuilt from one short vector per token. Cache the short vector, not the heads.
+
+\subsection{Low-rank compression, step by step}
+
+For a token with hidden vector $h_t$ of size $C$:
+\begin{align*}
+  c_t &= W_{\text{down}}\,h_t && c_t\in\mathbb{R}^{r},\ r \ll 2Hd &&\text{(compress, and cache)}\\
+  k_t &= W_{UK}\,c_t,\quad v_t = W_{UV}\,c_t && \in\mathbb{R}^{Hd} &&\text{(rebuild when needed)}
+\end{align*}
+
+Seen as matrices, the big $T_k\times 2Hd$ table of keys and values is forced to be a product of two thin ones:
+
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=1cm,lab/.style={font=\scriptsize,text=muted}]
+  \draw[cK,fill=cK!30!panelbg] (0,0) rectangle (2.4,2.4);
+  \draw[cV,fill=cV!30!panelbg] (2.4,0) rectangle (4.8,2.4);
+  \node at (1.2,1.2) {$K$}; \node at (3.6,1.2) {$V$};
+  \node[lab] at (2.4,-0.3) {$T_k\times 2Hd$ (what MHA caches)};
+  \node[font=\Large] at (5.6,1.2) {$=$};
+  \draw[cO,fill=cO!35!panelbg,line width=1.2pt] (6.4,0) rectangle (7.2,2.4); \node at (6.8,1.2) {$c$};
+  \node[lab] at (6.8,-0.3) {$T_k\times r$};
+  \node[lab,text=cO] at (6.8,2.7) {cached};
+  \node[font=\Large] at (7.9,1.2) {$\cdot$};
+  \draw[cX,fill=cX!30!panelbg] (8.6,1.6) rectangle (13.4,2.4); \node at (11,2.0) {$W_{\text{up}}^{\top}$};
+  \node[lab] at (11,1.25) {$r\times 2Hd$: weights, stored once};
+\end{tikzpicture}
+\figcap{A low-rank factorization. All keys and values of a token live in an $r$-dimensional subspace.}
+\end{panel}
+
+Geometrically: each token is squeezed through a narrow ``bottleneck'' space and then spread out again by
+$H$ different linear maps.
+
+\subsection{The problem with RoPE, and the fix}
+
+RoPE puts a position-dependent rotation on the key: $R_t\,W_{UK}\,c_t$. The paper wants to fold $W_{UK}$ into
+the query side once and for all, since
+\[
+  \qv^{\top}(W_{UK}\,c_t)=(W_{UK}^{\top}\qv)^{\top}c_t .
+\]
+With $R_t$ sitting between them this is impossible: matrices do not commute. The solution is
+\textbf{decoupled RoPE}: a few extra dimensions of size $d_r$ whose only job is to carry positions.
+\[
+  \qv_h = [\,\qv^{\text{nope}}_h\,;\ R\,\qv^{\text{rope}}_h\,],\qquad
+  \kv_{t,h} = [\,\kv^{\text{nope}}_{t,h}\,;\ R\,\kv^{\text{rope}}_t\,],
+\]
+\[
+  \text{score}=\frac{\qv^{\text{nope}}\cdot\kv^{\text{nope}} + (R\qv^{\text{rope}})\cdot(R\kv^{\text{rope}})}
+  {\sqrt{d+d_r}} .
+\]
+``nope'' means \emph{no positional embedding}. The dot product of concatenations is the sum of two dot products:
+one for content, one for content-with-distance. The rope key $\kv^{\text{rope}}_t$ is \textbf{one vector shared
+by all heads}, to keep it cheap.
+
+\subsection{The whole pipeline}
+
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=1cm,arr/.style={-{Stealth[length=2mm]},muted,line width=0.8pt},
+  b/.style={draw=#1,fill=#1!22!panelbg,rounded corners=2pt,align=center,font=\scriptsize,minimum height=0.8cm,text=white}]
+  \node[b=cX,minimum width=1cm] (x) at (0,0) {$x$\\$C$};
+  \node[b=cQ,minimum width=3cm] (qp) at (3.2,1.6) {\texttt{q\_proj}\\$H(d+d_r)$};
+  \node[b=cO,minimum width=3cm] (a) at (3.2,-1.2) {\texttt{kv\_a\_proj\_with\_mqa}\\$r+d_r$};
+  \draw[arr] (x)|-(qp); \draw[arr] (x)|-(a);
+  \node[b=cO,minimum width=2.4cm] (ln) at (6.6,-0.6) {RMSNorm\\$c_{kv}$: $r$};
+  \node[b=cK,minimum width=2.4cm] (kr) at (6.6,-2.2) {RoPE\\$k^{\text{rope}}$: $d_r$};
+  \draw[arr] (a.east)--++(0.3,0)|-(ln); \draw[arr] (a.east)--++(0.3,0)|-(kr);
+  \node[b=cO,minimum width=1.3cm] (c1) at (9.2,-0.6) {cache\\\texttt{c\_kv}};
+  \node[b=cK,minimum width=1.3cm] (c2) at (9.2,-2.2) {cache\\\texttt{k\_rope}};
+  \draw[arr] (ln)--(c1); \draw[arr] (kr)--(c2);
+  \node[b=cX,minimum width=2.2cm] (up) at (11.8,-0.6) {\texttt{kv\_b\_proj}\\$k^{\text{nope}},v$: $2Hd$};
+  \draw[arr] (c1)--(up);
+  \node[b=cO,minimum width=1.6cm] (att) at (14.6,0.5) {\texttt{attend}};
+  \draw[arr] (qp)-|(att.north); \draw[arr] (up)-|(att.south);
+  \draw[arr] (c2.east)-|([xshift=4mm]att.south);
+  \node[font=\scriptsize,text=muted] at (9,2.0) {RoPE on the last $d_r$ entries of each head's query};
+\end{tikzpicture}
+\figcap{\texttt{LabMLAttention.forward}. Only the two ``cache'' boxes persist between tokens. The output then
+goes through \texttt{o\_proj}, as in MHA.}
+\end{panel}
+
+\subsection{Cache size}
+
+Per token and layer: $r + d_r$ numbers, \emph{independent of the number of heads}.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+ & Toy: $C=128$, $H=8$ & DeepSeek-V2\\\midrule
+MHA: $2Hd$ & $2\cdot8\cdot16=256$ & $2\cdot128\cdot128=32768$\\
+MLA: $r+d_r$ & $32+8=40$ & $512+64=576$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The paper notes (Table 1) that with $d_r=d/2$ and $r=4d$ this equals a GQA cache with only 2.25 groups.
+
+\subsection{Paper and code: what differs}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.1cm}XX}
+\toprule
+ & DeepSeek-V2 paper & This repository\\\midrule
+Queries & compressed too ($c_Q$, to save activation memory in training) & one full \code{q_proj} from $C$\\
+Keys/values at inference & $W_{UK}$ absorbed into $W_Q$, $W_{UV}$ into $W_O$: K, V never materialized &
+  \code{kv_b_proj} rebuilds K and V for all $T_k$ tokens at every step\\
+Norm on $c_{kv}$ & not in the paper's equations & \code{RMSNorm(r)}; the module name follows the Hugging Face
+  implementation\\
+Defaults & $r=512$, $d_r=64$ & $r=C/4$, $d_r=d/2$ (0 without RoPE)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+So the code reproduces MLA's \emph{memory} behaviour and its outputs' structure, but not the compute shortcut:
+each decoding step costs an extra $T_k\cdot r\cdot 2Hd$ multiplications for the up-projection.
+
+\begin{paper}
+DeepSeek-AI (2024, Table 9): with about 250B total parameters, MLA scored \emph{higher} than MHA on four
+benchmarks (for example MMLU 59.0 against 57.5) while caching 34.6K instead of 860.2K numbers per token, about
+4\%. The paper's headline comparison is against its predecessor DeepSeek 67B: a 93.3\% smaller KV cache.
+\end{paper}
+
+\begin{incode}
+\code{attn_type="mla"} selects the class. \code{kv_lora_rank} is $r$, \code{qk_rope_head_dim} is $d_r$, which must
+be even for RoPE. With \code{position_embedding_type="alibi"} there are no rope dimensions and the ALiBi bias is
+added as in MHA. \code{num_key_value_heads} is not used by this class.
+\end{incode}
+
+\proscons{
+  \item Very small cache that does not grow with $H$.
+  \item Every query head keeps its own keys and values.
+  \item Quality at least on par with MHA in the paper's ablations.
+}{
+  \item More complex, with extra hyperparameters $r$ and $d_r$.
+  \item Keys and values are limited to rank $r$.
+  \item Up-projection costs compute unless the absorption trick is implemented.
+  \item Needs the decoupled-RoPE workaround.
+}

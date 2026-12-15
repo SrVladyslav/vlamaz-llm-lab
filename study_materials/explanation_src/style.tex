@@ -1,0 +1,100 @@
+% Packages, colours and the boxes shared by every chapter.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.1cm,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,positioning,decorations.pathreplacing}
+\usepackage[most]{tcolorbox}
+\usepackage{booktabs,array,tabularx}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{needspace}
+\setlength{\emergencystretch}{3em}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage[hidelinks,colorlinks=true,linkcolor=tQ,urlcolor=tQ,citecolor=tQ]{hyperref}
+
+% ---- colours: one per role ----
+% bright, for dark panels
+\definecolor{panelbg}{HTML}{14161C}
+\definecolor{muted}{HTML}{A9B1BD}
+\definecolor{maskfill}{HTML}{2A2D35}
+\definecolor{cQ}{HTML}{58C4DD}   % queries
+\definecolor{cK}{HTML}{F4D345}   % keys
+\definecolor{cV}{HTML}{83C167}   % values
+\definecolor{cO}{HTML}{FC6255}   % outputs and attention weights
+\definecolor{cX}{HTML}{8EA2C8}   % inputs
+\definecolor{cS}{HTML}{B189C6}   % scores
+\definecolor{cP}{HTML}{4FD1B5}   % second head, positions
+% darker, for text on white paper
+\definecolor{tQ}{HTML}{14718C}
+\definecolor{tK}{HTML}{8A6A00}
+\definecolor{tV}{HTML}{3A7D22}
+\definecolor{tO}{HTML}{B83A2E}
+\colorlet{mQ}{tQ}
+\colorlet{mK}{tK}
+\colorlet{mV}{tV}
+\colorlet{mO}{tO}
+\newcommand{\Qm}{{\color{mQ}Q}}
+\newcommand{\Km}{{\color{mK}K}}
+\newcommand{\Vm}{{\color{mV}V}}
+\newcommand{\Ym}{{\color{mO}Y}}
+\newcommand{\qv}{{\color{mQ}q}}
+\newcommand{\kv}{{\color{mK}k}}
+\newcommand{\vv}{{\color{mV}v}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+% ---- page layout ----
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{black!55} vlamaz-llm-lab: how the model blocks work}
+\fancyhead[R]{\small\color{black!55}\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\thepage}
+\titleformat{\section}{\LARGE\bfseries\color{panelbg}}{\thesection}{0.7em}{}[\vspace{1pt}{\color{cQ}\titlerule[1.6pt]}]
+\titleformat{\subsection}{\large\bfseries\color{tQ}}{\thesubsection}{0.6em}{}
+\newcommand{\sectionbreak}{\needspace{18\baselineskip}}
+\newcommand{\subsectionbreak}{\needspace{7\baselineskip}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\raggedbottom
+
+% ---- dark figure panel ----
+\newcounter{fig}
+\newenvironment{panel}{%
+  \begin{tcolorbox}[enhanced,colback=panelbg,colframe=panelbg,coltext=white,arc=2.5mm,
+      left=2mm,right=2mm,top=3mm,bottom=2mm,boxrule=0pt,before skip=8pt,after skip=8pt]%
+  \colorlet{mQ}{cQ}\colorlet{mK}{cK}\colorlet{mV}{cV}\colorlet{mO}{cO}%
+  \centering
+}{\end{tcolorbox}}
+\newcommand{\figcap}[1]{%
+  \par\smallskip\refstepcounter{fig}%
+  {\footnotesize\color{muted}\textbf{Figure \thefig.} #1\par}}
+\newcommand{\genfig}[1]{\input{generated/#1.tex}}
+\newcommand{\fitfig}[1]{\resizebox{\linewidth}{!}{\input{generated/#1.tex}}}
+
+% ---- text boxes ----
+\newtcolorbox{why}[1][Why it works]{enhanced,breakable,colback=cQ!7,colframe=tQ,boxrule=0pt,
+  leftrule=2.5pt,arc=0mm,title={#1},coltitle=tQ,fonttitle=\bfseries,attach title to upper={\par\smallskip}}
+\newtcolorbox{incode}{enhanced,breakable,colback=black!4,colframe=black!45,boxrule=0pt,
+  leftrule=2.5pt,arc=0mm,title={In the code},coltitle=black!70,fonttitle=\bfseries,attach title to upper={\par\smallskip}}
+\newtcolorbox{paper}{enhanced,breakable,colback=cK!10,colframe=tK,boxrule=0pt,
+  leftrule=2.5pt,arc=0mm,title={From the paper},coltitle=tK,fonttitle=\bfseries,attach title to upper={\par\smallskip}}
+\newtcolorbox{careful}[1][Careful]{enhanced,breakable,colback=cO!8,colframe=tO,boxrule=0pt,
+  leftrule=2.5pt,arc=0mm,title={#1},coltitle=tO,fonttitle=\bfseries,attach title to upper={\par\smallskip}}
+
+\newcommand{\proscons}[2]{%
+  \par\smallskip
+  \noindent
+  \begin{tcbraster}[raster columns=2,raster equal height,raster column skip=3mm,
+      enhanced,boxrule=0.6pt,arc=1.5mm,fonttitle=\bfseries,before upper={\small}]
+    \begin{tcolorbox}[colback=cV!7,colframe=tV,title=Pros]
+      \begin{itemize}[leftmargin=*] #1 \end{itemize}
+    \end{tcolorbox}
+    \begin{tcolorbox}[colback=cO!7,colframe=tO,title=Cons]
+      \begin{itemize}[leftmargin=*] #2 \end{itemize}
+    \end{tcolorbox}
+  \end{tcbraster}}

@@ -1,0 +1,86 @@
+\section{Positions, part 3: ALiBi}
+\label{sec:alibi}
+
+\subsection{The idea}
+
+Attention with Linear Biases leaves $\qv$, $\kv$ and $\vv$ alone and changes the \emph{scores}: each step of
+distance costs a fixed penalty.
+\[
+  A_{i:} = \mathrm{softmax}_j\!\left(\frac{\qv_i\cdot\kv_j}{\sqrt d}\;-\;m_h\,(i-j)\right),\qquad j\le i .
+\]
+$i$ is the query position, $j$ the key position and $m_h>0$ a fixed slope belonging to head $h$. The bias is
+\emph{not} divided by $\sqrt d$ (paper, footnote 10; the code adds it after scaling).
+
+\subsection{The slopes}
+
+For $H$ a power of two the slopes form a geometric sequence that starts at $2^{-8/H}$ and uses the same number as
+ratio, so the last one is always $1/256$:
+\[
+  m_h = 2^{-8(h+1)/H},\qquad H=8:\ \ \tfrac12,\tfrac14,\tfrac18,\dots,\tfrac1{256}.
+\]
+For other head counts, \code{alibi_slopes} takes the slopes of the largest smaller power of two and fills the
+rest with every second slope of the next one.
+
+\begin{panel}
+\genfig{alibi_slopes}
+\figcap{\texttt{alibi\_slopes(8)}: heads get different ``attention spans''.}
+\end{panel}
+
+\subsection{The bias matrix}
+
+\begin{panel}
+\fitfig{alibi_bias}
+\figcap{\texttt{alibi\_bias(8, 5)} for three heads. Zero on the diagonal, more negative with distance. The future
+is shown masked: the causal mask is applied separately.}
+\end{panel}
+
+\textbf{What it does to the weights.} Because softmax exponentiates, subtracting $m(i-j)$ \emph{multiplies} the
+unnormalized weight by $e^{-m(i-j)}$: an exponential decay with distance, on top of the content match.
+
+\begin{panel}
+\fitfig{alibi_effect}
+\figcap{The worked example with and without the bias of the head with slope $1/2$.}
+\end{panel}
+
+\subsection{A neat property}
+
+In row $i$, $-m(i-j) = mj - mi$. The term $mi$ is the same for the whole row, and softmax ignores a constant
+added to all its inputs:
+\[
+  \mathrm{softmax}(s-c)_j=\frac{e^{s_j-c}}{\sum_l e^{s_l-c}}=\frac{e^{s_j}}{\sum_l e^{s_l}} .
+\]
+So for causal attention a bias of $+mj$, which depends only on the \emph{key} position, gives exactly the same
+weights. One row of length $T$ per head would be enough. The repository stores the full table for clarity.
+
+\subsection{In each attention variant}
+
+The bias has one slope per \emph{query} head, $(H, T_q, T_k)$. It therefore works unchanged with MHA, GQA, MQA
+and MLA: even when query heads share a key head, each keeps its own slope. With a cache, the code takes rows
+\code{offset : offset + T} and columns up to \code{Tk}.
+
+\begin{paper}
+Press, Smith and Lewis (2021): a 1.3B-parameter model trained on 1024 tokens with ALiBi matched, on 2048-token
+inputs, the perplexity of a sinusoidal model trained on 2048, while training 11\% faster with 11\% less memory.
+No positional embedding is added to the tokens at all.
+\end{paper}
+
+\begin{incode}
+\code{alibi_bias(n_head, T)} returns $(H,T,T)$ and clamps future distances to 0. Both attention classes register
+it as a non-persistent buffer of size \code{max_position_embeddings} squared.
+\end{incode}
+
+\begin{careful}
+Two consequences of this simple implementation. The buffer grows quadratically: 32 heads and 8192 positions would
+be over 2 billion numbers. And with \code{is_causal=False}, future tokens get bias 0, so they are not penalized
+by distance at all, while past tokens are.
+\end{careful}
+
+\proscons{
+  \item No parameters; good extrapolation to longer inputs.
+  \item Multiple spans of attention built in.
+  \item Leaves Q, K, V untouched, so it fits any variant.
+}{
+  \item Fixed preference for recent tokens: distant information is harder to use.
+  \item Slopes are chosen by hand (the paper found training them hurt extrapolation).
+  \item Needs an explicit bias in the attention kernel.
+}

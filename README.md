@@ -35,6 +35,8 @@ On Windows, run these from Git Bash.
 │   ├── test_config.py
 │   ├── test_norm.py
 │   └── test_positional.py
+├── papers/
+│   └── README.md            # key papers behind the model components
 ├── questions/
 │   ├── cache.md             # questions and answers about the KV cache
 │   └── rope.md              # questions and answers about RoPE
@@ -69,6 +71,7 @@ On Windows, run these from Git Bash.
 
 - [RoPE: questions and answers](questions/rope.md)
 - [KV cache: questions and answers](questions/cache.md)
+- [Key papers](papers/README.md)
 
 ## Configuration
 

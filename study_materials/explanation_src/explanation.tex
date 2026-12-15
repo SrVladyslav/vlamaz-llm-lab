@@ -1,0 +1,23 @@
+% Study notes for the blocks in src/model. Build from this folder:
+%   python compute_numbers.py   (with the project venv; writes generated/)
+%   pdflatex explanation.tex    (twice, for the table of contents)
+% To document a new block, add one file in chapters/ and one \input line below.
+\documentclass[11pt,a4paper]{article}
+\input{style}
+
+\begin{document}
+\input{chapters/00_title}
+\input{chapters/01_overview}
+\input{chapters/02_positions}
+\input{chapters/03_attention}
+\input{chapters/04_multihead}
+\input{chapters/05_rope}
+\input{chapters/06_alibi}
+\input{chapters/07_kvcache}
+\input{chapters/08_mqa_gqa}
+\input{chapters/09_mla}
+\input{chapters/10_norm}
+\input{chapters/11_comparison}
+\input{chapters/12_mlp_next}
+\input{chapters/13_references}
+\end{document}

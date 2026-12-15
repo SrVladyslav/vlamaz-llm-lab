@@ -1,0 +1,196 @@
+\section{Scaled dot-product attention: \texttt{attend}}
+\label{sec:attend}
+
+\subsection{The idea}
+
+When the model reads ``bites'', it helps to know \emph{who} bites. Attention lets each token ask a question,
+compare it with what every token advertises, and collect information from the ones that match. Three vectors per
+token play these roles:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+$\qv$ & \textbf{query} & what I am looking for\\
+$\kv$ & \textbf{key} & what I can be matched by\\
+$\vv$ & \textbf{value} & what I hand over if you pick me\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Step 1: three linear maps}
+
+\[
+  \Qm = XW_Q^{\top},\qquad \Km = XW_K^{\top},\qquad \Vm = XW_V^{\top}
+\]
+Each entry of the result is a \emph{row of the left matrix times a column of the right one}:
+$Q_{ij}=\sum_{c=1}^{C} X_{ic}\,(W_Q^{\top})_{cj}$. The white frames show one such product.
+
+\begin{panel}
+\fitfig{projection}
+\figcap{Matrix multiplication for one head ($d=4$). Every token (row) goes through the same weights.}
+\end{panel}
+
+\begin{panel}
+\genfig{keys_values}
+\figcap{The same input through two other matrices gives the keys and the values.}
+\end{panel}
+
+\subsection{Step 2: compare every query with every key}
+
+The comparison is the dot product. It has two readings, the arithmetic one and the geometric one:
+\[
+  \qv\cdot\kv \;=\; \sum_{i=1}^{d} q_i k_i \;=\; \lVert \qv\rVert\,\lVert \kv\rVert\cos\theta .
+\]
+
+\begin{panel}
+\begin{tikzpicture}[x=0.9cm,y=0.9cm,arr/.style={-{Stealth[length=2.6mm]},line width=1.8pt}]
+  \foreach \x/\ang/\title/\sub in {0/30/{aligned}/{$\qv\cdot\kv>0$: pay attention},
+                                   6/90/{perpendicular}/{$\qv\cdot\kv=0$: unrelated},
+                                   12/150/{opposed}/{$\qv\cdot\kv<0$: look elsewhere}}{
+    \begin{scope}[xshift=\x*0.9cm]
+      \draw[muted!50,thin] (-2,0)--(2.4,0);
+      \draw[arr,cQ] (0,0)--(2.2,0) node[below] {$\qv$};
+      \draw[arr,cK] (0,0)--(\ang:1.8) node[above] {$\kv$};
+      \draw[white,line width=2.4pt] (0,0)--({1.8*cos(\ang)},0);
+      \draw[cK,dashed] (\ang:1.8)--({1.8*cos(\ang)},0);
+      \draw[muted] (0.5,0) arc (0:\ang:0.5);
+      \node[font=\footnotesize] at (0.1,2.7) {\title};
+      \node[font=\scriptsize,text=muted] at (0.1,-0.85) {\sub};
+    \end{scope}}
+\end{tikzpicture}
+\figcap{The white segment is the projection of $\kv$ on $\qv$. Its signed length times $\lVert\qv\rVert$ is the
+score.}
+\end{panel}
+
+All $T_q\times T_k$ comparisons happen in one matrix multiplication, $S=\Qm\Km^{\top}$: row $i$ is query $i$,
+column $j$ is key $j$.
+
+\begin{panel}
+\fitfig{scores}
+\figcap{The score matrix. The red frame is how much ``bites'' matches ``dog''.}
+\end{panel}
+
+\subsection{Step 3: divide by \texorpdfstring{$\sqrt{d}$}{sqrt(d)}}
+
+\textbf{The derivation.} Assume the components $q_i,k_i$ are independent, with mean 0 and variance 1. Then
+\begin{align*}
+  \mathbb{E}[q_ik_i] &= \mathbb{E}[q_i]\,\mathbb{E}[k_i] = 0,\\
+  \mathrm{Var}(q_ik_i) &= \mathbb{E}[q_i^2]\,\mathbb{E}[k_i^2] - 0 = 1,\\
+  \mathrm{Var}(\qv\cdot\kv) &= \sum_{i=1}^{d}\mathrm{Var}(q_ik_i) = d
+  \quad\Longrightarrow\quad \text{standard deviation} = \sqrt d ,\\
+  \mathrm{Var}\!\left(\frac{\qv\cdot\kv}{\sqrt d}\right) &= \frac{d}{d} = 1 .
+\end{align*}
+
+So without the division, scores grow with the head size. Large scores make softmax almost a hard maximum:
+
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \foreach \x/\head/\a/\b/\c/\e in {0/{scores $(1,\;0.5,\;-0.5,\;-1)$}/0.509/0.309/0.114/0.069,
+                                    8/{same scores $\times 20$}/0.99995/0.00005/0.00000/0.00000}{
+    \begin{scope}[xshift=\x cm]
+      \node[font=\footnotesize] at (2.4,3.2) {\head};
+      \draw[muted] (0,0)--(5,0);
+      \foreach \v [count=\i from 0] in {\a,\b,\c,\e}{
+        \fill[cO] ({0.3+1.2*\i},0) rectangle ++(0.7,{2.4*\v});
+        \node[font=\scriptsize,anchor=south] at ({0.65+1.2*\i},{2.4*\v}) {\v};}
+    \end{scope}}
+\end{tikzpicture}
+\figcap{Softmax of small and of large scores. In the saturated case, changing a score barely changes the output,
+so the gradients are extremely small and learning stalls.}
+\end{panel}
+
+\begin{paper}
+This is the argument of Vaswani et al.\ (2017, \S3.2.1 and its footnote): without scaling, dot-product attention
+was outperformed by \emph{additive} attention for large $d_k$; with it, dot-product attention keeps its big
+advantage, being a plain matrix multiplication.
+\end{paper}
+
+\subsection{Step 4: the causal mask}
+
+A language model predicts the next token, so a token must not see the future. The forbidden scores are replaced
+by $-\infty$ \emph{before} softmax, because $e^{-\infty}=0$.
+
+\begin{panel}
+\fitfig{mask}
+\figcap{Row = query, column = key. ``bites'' may see ``the'', ``dog'' and itself, not ``a'' or ``man''.}
+\end{panel}
+
+\subsection{Step 5: softmax turns scores into weights}
+
+\[
+  A_{ij}=\frac{e^{S_{ij}/\sqrt d}}{\sum_{m\le i} e^{S_{im}/\sqrt d}}
+\]
+Exponentials make everything positive and exaggerate differences; dividing by the sum makes each \emph{row} add
+up to 1.
+
+\begin{panel}
+\fitfig{softmax_row}
+\figcap{One row of the masked score matrix, turned into weights.}
+\end{panel}
+
+\subsection{Step 6: mix the values}
+
+\[
+  \Ym = A\,\Vm,\qquad y_i=\sum_{j} A_{ij}\,\vv_j
+\]
+
+\begin{panel}
+\fitfig{weighted_sum}
+\figcap{Each output row is a weighted average of value rows. This is where information moves between tokens.}
+\end{panel}
+
+Read as geometry: the weights are non-negative and sum to 1, so $y_i$ lies \emph{inside} the shape spanned by
+the value arrows the token may see.
+
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=1cm,arr/.style={-{Stealth[length=2.6mm]},line width=1.6pt}]
+  \coordinate (a) at (-3,0.6); \coordinate (b) at (0.6,3); \coordinate (c) at (3.4,0.9);
+  \fill[cV!14!panelbg] (a)--(b)--(c)--cycle;
+  \draw[cV!50,dashed] (a)--(b)--(c)--cycle;
+  \draw[arr,cV] (0,0)--(a) node[left] {$\vv_{\text{the}}$ (0.1)};
+  \draw[arr,cV] (0,0)--(b) node[above] {$\vv_{\text{dog}}$ (0.7)};
+  \draw[arr,cV] (0,0)--(c) node[right] {$\vv_{\text{bites}}$ (0.2)};
+  \draw[arr,cO] (0,0)--(0.80,2.34) node[right,xshift=2pt] {$y_{\text{bites}}$};
+\end{tikzpicture}
+\figcap{A made-up two-dimensional case with weights $0.1, 0.7, 0.2$:
+$y=0.1\,\vv_{\text{the}}+0.7\,\vv_{\text{dog}}+0.2\,\vv_{\text{bites}}$.}
+\end{panel}
+
+\subsection{Two implementations: eager and SDPA}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+ & \code{"eager"} & \code{"sdpa"}\\\midrule
+What runs & the equation, written out & PyTorch's \texttt{scaled\_dot\_\allowbreak product\_\allowbreak attention}\\
+Score matrix & built in memory, $(B,H,T_q,T_k)$ & may never be built (e.g.\ FlashAttention)\\
+Softmax precision & forced to float32 & chosen by the backend\\
+Use it for & reading, debugging, a reference & training and inference speed\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{incode}
+\code{attend(q, k, v, impl, bias, dropout_p, is_causal)} in \texttt{attention.py}. It accepts more keys than
+queries, which the KV cache needs (Section~\ref{sec:cache}). The mask is
+\code{torch.ones(Tq, Tk, dtype=bool).tril(diagonal=Tk - Tq)}: query $i$ is really at position $T_k-T_q+i$.
+In the SDPA path, PyTorch's own \code{is_causal=True} shortcut is used only when there is no bias and
+$T_q=T_k$; otherwise the code builds the additive mask itself. The test \code{test_eager_equals_sdpa} checks that
+both paths agree for MHA, GQA, MQA and MLA.
+\end{incode}
+
+\begin{why}
+Everything is differentiable, so the three projections are learned together: $W_Q$ learns what to ask, $W_K$ how
+to be found and $W_V$ what to deliver. No rule says ``a verb looks for its subject''; if that helps predict the
+next word, training can discover it.
+\end{why}
+
+\proscons{
+  \item Any token can reach any other in \emph{one} step, unlike recurrent networks (paper, Table~1).
+  \item All positions are computed in parallel with matrix multiplications.
+  \item The weights can be inspected.
+}{
+  \item The score matrix grows as $T^2$: cost per layer is $O(T^2 d)$.
+  \item Knows nothing about order without positional help.
+  \item With a single head, one set of weights must serve every kind of relation.
+}

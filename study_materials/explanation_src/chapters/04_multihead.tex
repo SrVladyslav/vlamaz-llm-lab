@@ -1,0 +1,97 @@
+\section{Multi-head attention: \texttt{LabAttention}}
+\label{sec:mha}
+
+\subsection{The idea}
+
+One attention pattern has to average over everything a token cares about. Multi-head attention (MHA) runs $H$
+smaller attentions side by side, each with its own projections: one can follow ``who did it'', another ``which
+article goes with this noun'', and so on.
+
+\[
+  \mathrm{head}_h=\mathrm{Attention}(XW^{\top}_{Q,h},\,XW^{\top}_{K,h},\,XW^{\top}_{V,h}),\qquad
+  \mathrm{MHA}(X)=\mathrm{Concat}(\mathrm{head}_1,\dots,\mathrm{head}_H)\,W_O^{\top}
+\]
+
+\subsection{The shapes, step by step}
+
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=1cm,arr/.style={-{Stealth[length=2mm]},muted,line width=0.8pt},
+  lab/.style={font=\scriptsize,text=muted},
+  bl/.style={fill=#1!45!panelbg,draw=#1,line width=0.6pt}]
+  % x
+  \draw[bl=cX] (0,0) rectangle (1.6,2);        \node[lab] at (0.8,-0.3) {$X$: $T\times C$};
+  \draw[arr] (1.8,1)--(2.7,1) node[midway,above,lab] {$W_Q$};
+  % q concatenated
+  \draw[bl=cQ] (2.9,0) rectangle (3.7,2); \draw[bl=cP] (3.7,0) rectangle (4.5,2);
+  \node[lab] at (3.7,-0.3) {$T\times Hd$};
+  \draw[arr] (4.7,1)--(5.6,1) node[midway,above,lab] {split};
+  % heads stacked
+  \draw[bl=cP] (6.25,0.45) rectangle (7.05,2.45);
+  \draw[bl=cQ] (5.85,0) rectangle (6.65,2);
+  \node[lab] at (6.45,-0.3) {$H\times T\times d$};
+  \draw[arr] (7.25,1)--(8.3,1) node[midway,above,lab] {attend};
+  \draw[bl=cP] (8.95,0.45) rectangle (9.75,2.45);
+  \draw[bl=cO] (8.55,0) rectangle (9.35,2);
+  \draw[arr] (9.95,1)--(10.8,1) node[midway,above,lab] {concat};
+  \draw[bl=cO] (11.0,0) rectangle (11.8,2); \draw[bl=cP] (11.8,0) rectangle (12.6,2);
+  \node[lab] at (11.8,-0.3) {$T\times Hd$};
+  \draw[arr] (12.8,1)--(13.6,1) node[midway,above,lab] {$W_O$};
+  \draw[bl=cX] (13.8,0) rectangle (15.4,2); \node[lab] at (14.6,-0.3) {$T\times C$};
+  \node[lab] at (7.7,-1.0) {$K$ and $V$ are split the same way. Each head works only with its own $d=C/H$ numbers.};
+\end{tikzpicture}
+\figcap{Project once with a wide matrix, then cut into heads (batch dimension omitted).}
+\end{panel}
+
+In the code this is one line per tensor:
+\begin{center}
+\code{self.q_proj(x).view(B, T, H, d).transpose(1, 2)}
+\quad$(B,T,C)\to(B,T,H,d)\to(B,H,T,d)$
+\end{center}
+\texttt{view} only reinterprets the memory, \texttt{transpose} puts the head axis next to the batch axis, so that
+the matrix multiplication treats every (batch, head) pair independently. At the end the inverse happens:
+\code{y.transpose(1, 2).reshape(B, T, -1)}, followed by \code{o_proj}.
+
+\begin{panel}
+\fitfig{two_heads}
+\figcap{The two heads of the worked example.}
+\end{panel}
+
+\begin{why}[Why the output projection matters]
+Concatenation only places the head outputs next to each other: coordinates $1\ldots d$ come from head 0,
+$d{+}1\ldots 2d$ from head 1. $W_O$ is what \emph{combines} them, so that later layers can use information from
+several heads in any direction of the space.
+\end{why}
+
+\begin{why}[Why it costs about the same as one big head]
+One head of size $C$: scores cost $T^2C$. $H$ heads of size $C/H$: $H\cdot T^2\cdot C/H = T^2C$. The paper makes
+the same remark (\S3.2.2) and uses $H=8$, $d=64$, and states that a single head ``inhibits'' attending to
+different representation subspaces because of averaging.
+\end{why}
+
+\subsection{Parameters and cache}
+
+With biases off (\code{attention_bias=False}, the default):
+\[
+  \underbrace{CHd}_{W_Q}+\underbrace{CH_{kv}d}_{W_K}+\underbrace{CH_{kv}d}_{W_V}+\underbrace{HdC}_{W_O}
+  \;=\; 4C^2 \text{ when } H_{kv}=H .
+\]
+The \emph{KV cache} (Section~\ref{sec:cache}) holds $2H_{kv}d$ numbers per token and per layer, which for MHA is
+$2C$.
+
+\begin{incode}
+\code{LabAttention(cfg, is_causal=True)} implements MHA, MQA and GQA in one class; only
+\code{num_key_value_heads} differs. Its \code{forward(x, offset, layer_cache)} does: project, split, rotate (if
+RoPE), append to the cache, repeat K/V heads (if shared), slice the ALiBi bias (if used), \code{attend}, join,
+\code{o_proj}. \code{make_attention(cfg)} picks it when \code{attn_type="mha"}. With \code{is_causal=False} every
+token sees every token, as in an encoder.
+\end{incode}
+
+\proscons{
+  \item Several relations in parallel at the price of one.
+  \item The standard baseline: simple, strong, well studied.
+  \item Heads are independent, so they parallelize naturally.
+}{
+  \item Stores K and V for every head: the largest cache.
+  \item During generation, reading that cache from memory is the bottleneck (Section~\ref{sec:mqa}).
+  \item Heads can end up redundant.
+}

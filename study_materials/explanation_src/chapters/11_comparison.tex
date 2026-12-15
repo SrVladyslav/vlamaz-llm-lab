@@ -1,0 +1,59 @@
+\section{Putting it together}
+
+\subsection{The four attention variants}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+ & MHA & GQA & MQA & MLA\\\midrule
+K/V heads & $H$ & $1<H_{kv}<H$ & 1 & $H$, rebuilt\\
+Cached per token and layer & $2Hd$ & $2H_{kv}d$ & $2d$ & $r+d_r$\\
+Projection parameters & $4C^2$ & $2C^2+2CH_{kv}d$ & $2C^2+2Cd$ & depends on $r$, $d_r$\\
+Quality (papers) & reference & close to MHA & lower & at least MHA\\
+Complexity of code & low & low & low & higher\\
+Class & \texttt{LabAttention} & \texttt{LabAttention} & \texttt{LabAttention} & \texttt{LabMLAttention}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The parameter formulas assume $Hd=C$ and no biases. ``Quality'' summarizes the specific experiments quoted in
+Sections~\ref{sec:mqa} and~\ref{sec:mla}; it is not a general law.
+
+\subsection{How positions combine with each variant}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+Encoding & Where it acts & MHA / GQA / MQA & MLA\\\midrule
+learned, sinusoidal & added to the token vectors once & nothing changes inside attention & nothing changes inside attention\\
+RoPE & rotates queries and keys, every layer & all $d$ dimensions of $q$ and $k$ & only the $d_r$ extra dimensions; one shared rope key\\
+ALiBi & added to the scores, every layer & one slope per query head & same\\
+none & -- & only the causal mask hints at order & same, $d_r=0$\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The test suite builds each of the four variants with learned (that is, nothing inside attention), RoPE and ALiBi,
+and checks that \texttt{eager} and \texttt{sdpa} agree.
+
+\subsection{Which to choose}
+
+\begin{itemize}
+  \item \textbf{Learning and debugging}: MHA with \texttt{eager}. Everything is visible.
+  \item \textbf{A modern Llama-like model}: GQA, RoPE, RMSNorm, pre-norm, SDPA.
+  \item \textbf{Very long contexts at inference}: look at the cache first: GQA with fewer groups, or MLA.
+  \item \textbf{Inputs longer than in training}: compare ALiBi with RoPE on your own data.
+\end{itemize}
+
+\subsection{One forward pass, start to end}
+
+\begin{enumerate}
+  \item $x$ arrives with shape $(B,T,C)$ (normalized by the surrounding layer).
+  \item Project to $\qv$, $\kv$, $\vv$ (MLA: to $\qv$, $c_{kv}$, $\kv^{\text{rope}}$).
+  \item Split into heads: $(B,H,T,d)$.
+  \item RoPE: rotate $\qv$ and $\kv$ using \code{offset}.
+  \item Append to the cache: keys now have length $T_k$.
+  \item Make heads match: \code{repeat_interleave} (GQA/MQA) or up-project (MLA).
+  \item Scores $\Qm\Km^{\top}/\sqrt{d}$, plus ALiBi, plus mask.
+  \item Softmax, then multiply by $\Vm$.
+  \item Concatenate heads and apply \code{o_proj}: back to $(B,T,C)$.
+\end{enumerate}

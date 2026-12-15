@@ -1,0 +1,6 @@
+\begin{tabular}{lrrr}\toprule Variant & Parameters & Cached numbers per token and layer & vs.\ MHA\\\midrule
+MHA ($H_{kv}=8$) & 65\,536 & 256 & 100.0\%\\
+GQA ($H_{kv}=2$) & 40\,960 & 64 & 25.0\%\\
+MQA ($H_{kv}=1$) & 36\,864 & 32 & 12.5\%\\
+MLA ($r=32$\, $d_r=8$) & 54\,304 & 40 & 15.6\%\\
+\bottomrule\end{tabular}

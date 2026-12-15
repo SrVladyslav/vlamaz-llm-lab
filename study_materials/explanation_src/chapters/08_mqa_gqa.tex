@@ -1,0 +1,117 @@
+\section{Sharing keys and values: MQA and GQA}
+\label{sec:mqa}
+
+\subsection{The motivation: memory bandwidth}
+
+During generation the processor does very little arithmetic per token but must \emph{read} the whole cache each
+time. Shazeer (2019) counts, for $n$ tokens, model size $d_{\text{model}}$ and batch $b$, a ratio of memory
+traffic to arithmetic of
+\[
+  \text{MHA: } \Theta\!\left(\tfrac{n}{d_{\text{model}}}+\tfrac1b\right)
+  \qquad\longrightarrow\qquad
+  \text{MQA: } \Theta\!\left(\tfrac1{d_{\text{model}}}+\tfrac{n}{d_{\text{model}}\,h}+\tfrac1b\right).
+\]
+The troublesome term, proportional to the sequence length $n$, is divided by the number of heads $h$.
+
+\subsection{Three ways to share}
+
+\begin{panel}
+\begin{tikzpicture}[x=1.5cm,y=1cm]
+  \foreach \yy/\nkv/\name in {0/8/{MHA, $H_{kv}=8$},-2.7/2/{GQA, $H_{kv}=2$},-5.4/1/{MQA, $H_{kv}=1$}}{
+    \node[font=\footnotesize,anchor=east] at (-0.5,\yy-0.5) {\name};
+    \foreach \h in {0,...,7}{
+      \draw[cQ,fill=cQ!35!panelbg] (\h,\yy) rectangle ++(0.5,-0.42);
+      \node[font=\scriptsize] at (\h+0.25,\yy-0.21) {$q_{\h}$};
+      \pgfmathtruncatemacro{\g}{\h/(8/\nkv)}
+      \pgfmathsetmacro{\cx}{\g*(8/\nkv)+((8/\nkv)-1)/2+0.25}
+      \draw[muted] (\h+0.25,\yy-0.42)--(\cx,\yy-1.15);}
+    \foreach \g in {0,...,\the\numexpr\nkv-1\relax}{
+      \pgfmathsetmacro{\cx}{\g*(8/\nkv)+((8/\nkv)-1)/2}
+      \draw[cK,fill=cK!35!panelbg] (\cx,\yy-1.15) rectangle ++(0.5,-0.42);
+      \node[font=\scriptsize] at (\cx+0.25,\yy-1.36) {$kv_{\g}$};}}
+\end{tikzpicture}
+\figcap{Eight query heads in all three cases. What changes is how many key/value heads they read from.}
+\end{panel}
+
+The mathematics is that of MHA with one substitution: query head $h$ reads key/value group
+$g(h)=\lfloor h/(H/H_{kv})\rfloor$.
+\[
+  \mathrm{head}_h=\mathrm{softmax}\!\left(\frac{\Qm_h\Km_{g(h)}^{\top}}{\sqrt d}\right)\Vm_{g(h)}
+\]
+The heads still attend differently because their queries differ.
+
+\subsection{In the code: repeat after the cache}
+
+\texttt{attend} expects as many key heads as query heads, so the shared heads are repeated:
+
+\begin{panel}
+\begin{tikzpicture}[x=0.85cm,y=1cm,c/.style={font=\scriptsize}]
+  \foreach \i/\c in {0/cK,1/cP}{\draw[\c,fill=\c!35!panelbg] (\i,0) rectangle ++(0.9,0.6); \node[c] at (\i+0.45,0.3) {$K_{\i}$};}
+  \node[font=\scriptsize,text=muted,anchor=west] at (2.2,0.3) {cached: $(B,2,T_k,d)$};
+  \draw[-{Stealth[length=2mm]},white] (1,-0.15)--(1,-1.05) node[midway,right,font=\scriptsize] {\texttt{repeat\_interleave(4, dim=1)}};
+  \foreach \i in {0,...,7}{
+    \pgfmathtruncatemacro{\g}{\i/4}
+    \pgfmathsetmacro{\c}{\g==0 ? "cK" : "cP"}
+    \draw[\c,fill=\c!35!panelbg] (\i,-1.9) rectangle ++(0.9,0.6); \node[c] at (\i+0.45,-1.6) {$K_{\g}$};}
+  \node[font=\scriptsize,text=muted,anchor=west] at (8.2,-1.6) {temporary: $(B,8,T_k,d)$};
+\end{tikzpicture}
+\figcap{\texttt{[K0, K1]} becomes \texttt{[K0 K0 K0 K0 K1 K1 K1 K1]}, keeping each group contiguous. ($V$ likewise.)}
+\end{panel}
+
+The order matters twice. The cache is appended \emph{before} repeating, so it stays small. And
+\code{repeat_interleave} (not \code{repeat}) is what puts the copies next to their own group.
+
+\begin{careful}
+The repeated tensors are real copies in memory for the duration of the forward pass. The saving is in the
+persistent cache and the parameters; optimized kernels can also avoid the temporary copies.
+\end{careful}
+
+\subsection{What you save}
+
+$C=128$, $H=8$, $d=16$, RoPE, one layer, measured on the modules (MLA is Section~\ref{sec:mla}):
+
+\begin{center}\small
+\input{generated/variant_table.tex}
+\end{center}
+
+\begin{panel}
+\genfig{cache_bars}
+\figcap{Cached numbers per token and layer.}
+\end{panel}
+
+At a larger scale (32 heads of size 128, the example in the code): MHA 8192, GQA with 8 KV heads 2048, MQA 256.
+
+\subsection{What the papers found}
+
+\begin{paper}
+\textbf{Shazeer (2019)}, translation with 6 layers and 8 heads: decoding one token took $46\,\mu$s with MHA and
+$3.8\,\mu$s with MQA on a TPU, while test BLEU (beam 4) was 28.4 and 28.5, with slightly worse development
+perplexity. MQA's feed-forward layer was widened to keep the parameter count equal.
+\end{paper}
+
+\begin{paper}
+\textbf{Ainslie et al.\ (2023)} convert trained MHA models by averaging the K/V projections of each group and
+training a further 5\% (``uptraining''). On T5-XXL, average score and time per sample:
+MHA 47.2 at 1.51\,ms; GQA with 8 groups 47.1 at 0.28\,ms; MQA 46.6 at 0.24\,ms. GQA-1 is MQA, GQA-$H$ is MHA.
+\end{paper}
+
+\begin{paper}
+A different result: \textbf{DeepSeek-V2} (2024, Table 8) trained 7B models from scratch and scored 45.2 (MHA),
+41.2 (GQA, 8 groups) and 37.9 (MQA) on MMLU. How much sharing costs depends on the model, task and training
+recipe.
+\end{paper}
+
+\begin{incode}
+No new class: \code{LabAttention} with \code{num_key_value_heads=1} is MQA, any value in between (dividing $H$)
+is GQA, and 0 means ``same as $H$'' (MHA). \code{kv_cache_dims_per_token()} returns $2H_{kv}d$.
+\end{incode}
+
+\proscons{
+  \item Much smaller cache and less memory traffic.
+  \item Fewer K/V parameters.
+  \item GQA lets you dial the trade-off; used by Llama 3 and Mistral.
+}{
+  \item Less expressive than MHA; MQA the most.
+  \item Little benefit for training speed.
+  \item MQA can be unstable to train (noted by Ainslie et al.).
+}

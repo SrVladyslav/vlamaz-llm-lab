@@ -1,0 +1,115 @@
+\section{The big picture}
+
+A language model reads a sentence as a list of \emph{tokens} and, at every position, produces a vector from which
+the next token is predicted. Inside, a Transformer alternates two operations on those vectors:
+
+\begin{itemize}
+  \item \textbf{attention}: tokens \emph{exchange} information with each other;
+  \item a \textbf{feed-forward network (MLP)}: each token \emph{processes} what it has, on its own.
+\end{itemize}
+
+Around them sit positional information (who comes first), normalization (keeping numbers in a healthy range)
+and, at generation time, a cache (not redoing work).
+
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=1cm,
+  box/.style={draw=#1,fill=#1!18!panelbg,rounded corners=2pt,minimum width=4.6cm,minimum height=0.82cm,
+    align=center,font=\small,text=white},
+  todo/.style={draw=muted,dashed,rounded corners=2pt,minimum width=4.6cm,minimum height=0.82cm,
+    align=center,font=\small,text=muted},
+  lab/.style={font=\scriptsize,text=muted,anchor=west,align=left},
+  arr/.style={-{Stealth[length=2mm]},muted,line width=0.8pt}]
+  \node[box=cX]  (tok)  at (0,0)    {tokens $\rightarrow$ vectors};
+  \node[box=cP]  (abs)  at (0,-1.2) {+ absolute positions (optional)};
+  \node[box=cS]  (n1)   at (0,-2.6) {normalization};
+  \node[box=cO]  (att)  at (0,-3.8) {attention + RoPE / ALiBi};
+  \node[box=cS]  (n2)   at (0,-5.0) {normalization};
+  \node[todo]    (mlp)  at (0,-6.2) {MLP (not in the repo yet)};
+  \node[todo]    (out)  at (0,-7.6) {output head (not in the repo yet)};
+  \draw[arr] (tok)--(abs); \draw[arr] (abs)--(n1); \draw[arr] (n1)--(att);
+  \draw[arr] (att)--(n2); \draw[arr] (n2)--(mlp); \draw[arr] (mlp)--(out);
+  \draw[decorate,decoration={brace,amplitude=5pt},muted] (-2.55,-6.6) -- (-2.55,-2.2)
+    node[midway,left=7pt,font=\scriptsize,align=right,text=muted] {one layer,\\repeated $L$ times};
+  \node[box=cK,minimum width=2.4cm] (cache) at (-4.6,-1.4) {KV cache};
+  \draw[arr,cK] (cache.south) |- ($(att.west)+(0,0.15)$);
+  \node[lab] at (2.6,0)    {not in \texttt{src/model} yet};
+  \node[lab] at (2.6,-1.2) {\texttt{positional.py}};
+  \node[lab] at (2.6,-2.6) {\texttt{norm.py}};
+  \node[lab] at (2.6,-3.8) {\texttt{attention.py}, \texttt{positional.py}};
+  \node[lab] at (2.6,-5.0) {\texttt{norm.py}};
+  \node[lab] at (2.6,-6.2) {Section~\ref{sec:mlp}};
+\end{tikzpicture}
+\figcap{Where each block sits. Residual connections (adding a sub-layer's input to its output) wrap attention and
+the MLP; the code that assembles full layers does not exist yet. The order shown is ``pre-norm'', the default in
+\texttt{ModelConfig}.}
+\end{panel}
+
+\subsection{The running example}
+
+Every token starts as a vector of $C$ numbers (the \emph{hidden size}). Here $C=8$, so five tokens form a
+$5\times 8$ matrix: one row per token.
+
+\begin{panel}
+\genfig{embeddings}
+\figcap{The input matrix $X$ used in the worked examples.}
+\end{panel}
+
+\subsection{Notation}
+
+\begin{center}
+\begin{tabular}{llr}
+\toprule
+Symbol & Meaning & In the examples\\\midrule
+$B$ & batch size: independent sentences processed together & 1\\
+$T$, $T_q$ & tokens in the current forward pass (queries) & 5\\
+$T_k$ & tokens available as keys, including cached ones & 5\\
+$C$ & hidden size, \code{hidden_size} & 8\\
+$H$ & query heads, \code{num_attention_heads} & 2\\
+$H_{kv}$ & key/value heads, \code{num_key_value_heads} & 2\\
+$d$ (or $D$) & size of one head, $C/H$, \code{head_dim} & 4\\
+$L$ & number of layers, \code{num_hidden_layers} & --\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{One idea to keep in mind: a matrix moves space}
+
+Almost every step below multiplies vectors by a learned matrix. Geometrically, a matrix is a \emph{linear map}:
+it rotates, stretches and shears the whole space, keeping grid lines straight and evenly spaced. Its columns say
+where the basis arrows $\hat\imath$ and $\hat\jmath$ land.
+
+\begin{panel}
+\begin{tikzpicture}[x=0.8cm,y=0.8cm,arr/.style={-{Stealth[length=2.6mm]},line width=1.6pt}]
+  \begin{scope}
+    \begin{scope}
+      \clip (-3,-2.2) rectangle (3,2.6);
+      \draw[cX!40,thin] (-8,-6) grid (8,6);
+      \draw[cX] (-8,0)--(8,0) (0,-6)--(0,6);
+    \end{scope}
+    \draw[arr,cV] (0,0)--(1,0) node[below,font=\scriptsize] {$\hat\imath$};
+    \draw[arr,cO] (0,0)--(0,1) node[left,font=\scriptsize] {$\hat\jmath$};
+    \draw[arr,white] (0,0)--(1,1.5) node[right,font=\scriptsize] {$x=(1,\,1.5)$};
+    \node[font=\footnotesize] at (0,3.1) {before};
+  \end{scope}
+  \node[font=\footnotesize,align=center] at (4.6,0.9) {multiply by\\[2pt]$W=\begin{pmatrix}{\color{cV}1} & {\color{cO}0.6}\\ {\color{cV}0.3} & {\color{cO}1}\end{pmatrix}$};
+  \draw[arr,muted] (3.6,-0.4)--(5.6,-0.4);
+  \begin{scope}[xshift=7.4cm]
+    \begin{scope}
+      \clip (-3,-2.2) rectangle (3,2.6);
+      \begin{scope}[cm={1,0.3,0.6,1,(0,0)}]
+        \draw[cX!40,thin] (-8,-6) grid (8,6);
+        \draw[cX] (-8,0)--(8,0) (0,-6)--(0,6);
+      \end{scope}
+    \end{scope}
+    \draw[arr,cV] (0,0)--(1,0.3);
+    \draw[arr,cO] (0,0)--(0.6,1);
+    \draw[arr,white] (0,0)--(1.9,1.8) node[right,font=\scriptsize] {$Wx=(1.9,\,1.8)$};
+    \node[font=\footnotesize] at (0,3.1) {after};
+  \end{scope}
+\end{tikzpicture}
+\figcap{$Wx = 1\cdot(\text{first column}) + 1.5\cdot(\text{second column})$. The arrow keeps its recipe while the
+grid underneath it moves. Queries, keys and values are the same token seen after three different such maps.}
+\end{panel}
+
+PyTorch's \code{nn.Linear} stores $W$ with shape (out, in) and computes $y = xW^{\top}+b$ with $x$ as a row
+vector. That is why the figures write $XW^{\top}$: it is the same operation, one row per token.

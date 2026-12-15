@@ -1,0 +1,96 @@
+\section{Positions, part 1: absolute encodings}
+\label{sec:abs}
+
+\subsection{Why positions are needed at all}
+
+Attention computes each output as a weighted sum over the other tokens, and the weights depend only on the
+\emph{contents} of the vectors. Shuffle the words and the outputs are shuffled in the same way, but nothing else
+changes. ``The dog bites a man'' and ``a man bites the dog'' would give ``dog'' exactly the same vector.
+
+\begin{panel}
+\genfig{order_blind}
+\figcap{\texttt{attend} without a causal mask and without positions, on the two sentences. (A causal mask breaks
+the symmetry only partly: it says which tokens are earlier, not how far away they are.)}
+\end{panel}
+
+The repository offers two kinds of fix. \textbf{Absolute} encodings (this section) add a vector to each token once,
+before the first layer. \textbf{Relative} ones, RoPE and ALiBi (Sections~\ref{sec:rope} and~\ref{sec:alibi}),
+act inside every attention layer.
+
+\[
+  \tilde x_{\text{pos}} \;=\; \underbrace{x_{\text{pos}}}_{\text{what the token is}} \;+\;
+  \underbrace{p_{\text{pos}}}_{\text{where it is}}
+\]
+
+\subsection{Learned positions}
+
+The simplest choice: a table $P$ of shape (\code{max_position_embeddings}, $C$), trained like any other weight.
+Position 2 reads row 2. In the code it starts as random numbers with standard deviation 0.02.
+
+\begin{panel}
+\begin{tikzpicture}[x=0.55cm,y=0.45cm]
+  \foreach \r in {0,...,7}{\foreach \c in {0,...,7}{
+    \pgfmathtruncatemacro{\v}{15+mod(\r*7+\c*11,45)}
+    \fill[cP!\v!panelbg] (\c,-\r) rectangle ++(0.96,-0.92);}
+    \node[anchor=east,font=\scriptsize,text=muted] at (-0.1,-\r-0.45) {\r};}
+  \draw[white,line width=1.3pt] (0,-2) rectangle ++(8,-1);
+  \node[font=\footnotesize] at (4,0.7) {table $P$ (trainable)};
+  \draw[-{Stealth[length=2mm]},white,line width=0.9pt] (8.2,-2.5) -- (11.6,-2.5) node[midway,above,font=\scriptsize] {row 2};
+  \node[font=\small] at (15.6,-2.5) {$\tilde x_{\text{bites}} = x_{\text{bites}} + P_{2}$};
+  \node[font=\scriptsize,text=muted,align=left] at (15.6,-6.3) {with a KV cache, \texttt{offset}\\tells which row comes next};
+\end{tikzpicture}
+\figcap{Learned positions are a lookup table (\texttt{LearnedPositionalEmbedding}).}
+\end{panel}
+
+\subsection{Sinusoidal positions}
+
+Vaswani et al.\ replace the table with a fixed formula. For pair number $i$ of the $C/2$ pairs:
+\[
+  PE_{(\text{pos},\,2i)}=\sin\!\frac{\text{pos}}{10000^{2i/C}},\qquad
+  PE_{(\text{pos},\,2i+1)}=\cos\!\frac{\text{pos}}{10000^{2i/C}} .
+\]
+
+\textbf{Step by step.} (1) Each pair has its own frequency $\omega_i = 10000^{-2i/C}$, from $1$ down to almost
+$1/10000$. (2) The wavelengths grow geometrically, from $2\pi$ towards $10000\cdot 2\pi$. (3) The code computes
+$\omega_i = \exp\!\big(2i\cdot(-\ln 10000/C)\big)$, the same number written in a numerically convenient way.
+
+\begin{panel}
+\genfig{sinusoidal}
+\figcap{\texttt{SinusoidalPositionalEmbedding} for 40 positions and $C=32$. Every row is a unique ``barcode''
+for its position, like the digits of a clock running at different speeds.}
+\end{panel}
+
+\begin{why}[Why sines \emph{and} cosines]
+A sine--cosine pair is a point on a circle, $(\sin\omega\,\text{pos},\cos\omega\,\text{pos})$. Moving $k$ tokens
+forward rotates that point by the angle $\omega k$, whatever the starting position:
+\[
+\begin{pmatrix}\sin\omega(p+k)\\ \cos\omega(p+k)\end{pmatrix}
+=\begin{pmatrix}\cos\omega k & \sin\omega k\\ -\sin\omega k & \cos\omega k\end{pmatrix}
+\begin{pmatrix}\sin\omega p\\ \cos\omega p\end{pmatrix}.
+\]
+So $PE_{p+k}$ is a \emph{linear function} of $PE_p$, which the paper hypothesized would make it easy to attend by
+relative position. RoPE later turns this same rotation into the whole mechanism.
+\end{why}
+
+\begin{paper}
+Vaswani et al.\ (2017, \S3.5) tried learned positions too and found nearly identical results. They chose
+sinusoids because they \emph{might} extrapolate to longer sequences. Press et al.\ (2021) later measured that in
+practice they barely do: a few dozen tokens beyond the training length.
+\end{paper}
+
+\begin{incode}
+\code{make_absolute_pos(cfg)} in \texttt{positional.py} returns the module for \code{"learned"} or
+\code{"sinusoidal"}, and \code{None} for \code{"rope"}, \code{"alibi"} and \code{"none"}. The sinusoidal table is
+a \emph{buffer}: it moves with the model to the GPU but is never trained. Nothing adds these vectors to tokens
+yet, because the model class that would do it is not written.
+\end{incode}
+
+\proscons{
+  \item Very simple and cheap.
+  \item Learned: the model shapes the table itself.
+  \item Sinusoidal: no parameters, defined for any position.
+}{
+  \item Added only once, so deeper layers must carry the information along.
+  \item Encodes absolute position, although language mostly cares about relative distance.
+  \item Learned: nothing exists beyond \code{max_position_embeddings}.
+}

@@ -1,0 +1,104 @@
+\section{The KV cache: \texttt{cache.py}}
+\label{sec:cache}
+
+\subsection{The problem}
+
+A model writes one token at a time. Without a cache, producing token $T{+}1$ recomputes all $T$ keys, values and
+a full $T\times T$ score matrix, although everything about the old tokens is unchanged: with a causal mask they
+never see the new one.
+
+\subsection{What to keep}
+
+The new token needs its own query, and the keys and values of \emph{every} token. Old queries are never used
+again. So we store $\Km$ and $\Vm$ and only append.
+
+\begin{panel}
+\begin{tikzpicture}[x=0.62cm,y=0.5cm,lab/.style={font=\scriptsize,text=muted}]
+  \foreach \step/\n/\yy/\name in {0/3/0/{prefill: ``the dog bites''},1/4/-2.2/{decode: ``a''},2/5/-4.4/{decode: ``man''}}{
+    \node[font=\footnotesize,anchor=east] at (-0.6,\yy-0.5) {\name};
+    \foreach \j in {0,...,4}{
+      \ifnum\j<\n\relax
+        \pgfmathtruncatemacro{\old}{\n==3 ? 0 : (\j<\n-1 ? 1 : 0)}
+        \ifnum\old=1\relax
+          \draw[cK!60,fill=cK!20!panelbg] (\j,\yy) rectangle ++(0.9,-0.9);
+          \draw[cV!60,fill=cV!20!panelbg] (\j+6,\yy) rectangle ++(0.9,-0.9);
+        \else
+          \draw[cK,fill=cK!70!panelbg,line width=1pt] (\j,\yy) rectangle ++(0.9,-0.9);
+          \draw[cV,fill=cV!70!panelbg,line width=1pt] (\j+6,\yy) rectangle ++(0.9,-0.9);
+        \fi
+      \else
+        \draw[muted!35,dashed] (\j,\yy) rectangle ++(0.9,-0.9);
+        \draw[muted!35,dashed] (\j+6,\yy) rectangle ++(0.9,-0.9);
+      \fi}
+    \ifnum\step=0\def\nq{3}\else\def\nq{1}\fi
+    \node[lab,anchor=west] at (11.4,\yy-0.5) {queries computed now: \nq};}
+  \node[font=\footnotesize,text=cK] at (2.5,0.8) {cached $\Km$};
+  \node[font=\footnotesize,text=cV] at (8.5,0.8) {cached $\Vm$};
+  \node[lab] at (5.5,-6.1) {bright = computed in this step, dim = read from the cache};
+\end{tikzpicture}
+\figcap{The cache grows by one column per generated token.}
+\end{panel}
+
+The cost of attention per generation step drops from $O(T^2 d)$ to $O(T d)$: one query row against $T$ keys.
+
+\subsection{The rectangular mask}
+
+With a cache there are more keys than queries. If 2 new tokens arrive after 3 cached ones, the diagonal must be
+shifted by the past length:
+
+\begin{panel}
+\begin{tikzpicture}[x=1.05cm,y=0.65cm]
+  \foreach \j/\w in {0/the,1/dog,2/bites,3/a,4/man}{\node[font=\scriptsize,text=muted] at (\j+0.5,0.35) {\w};}
+  \foreach \i/\w in {0/a,1/man}{
+    \node[font=\scriptsize,text=muted,anchor=east] at (-0.1,-\i-0.5) {\w};
+    \foreach \j in {0,...,4}{
+      \pgfmathtruncatemacro{\ok}{\j<=3+\i}
+      \ifnum\ok=1\relax
+        \fill[cO!55!panelbg] (\j,-\i) rectangle ++(0.94,-0.9); \node[font=\scriptsize] at (\j+0.47,-\i-0.45) {yes};
+      \else
+        \fill[maskfill] (\j,-\i) rectangle ++(0.94,-0.9); \node[font=\scriptsize,text=muted] at (\j+0.47,-\i-0.45) {no};
+      \fi}}
+  \draw[white,dashed] (3,0.6)--(3,-2.1);
+  \node[font=\scriptsize,text=muted] at (1.5,-2.45) {cached (past)};
+  \node[font=\scriptsize,text=muted] at (4,-2.45) {new};
+  \node[font=\footnotesize,anchor=west,align=left] at (5.4,-0.9) {$T_q=2$, $T_k=5$\\\texttt{tril(diagonal=3)}};
+\end{tikzpicture}
+\figcap{PyTorch's \texttt{is\_causal=True} would assume the first query sits at position 0, which is wrong here.
+\texttt{attend} builds this mask itself.}
+\end{panel}
+
+\subsection{The code}
+
+\begin{incode}
+\code{KVCache} keeps one dictionary per layer (\code{layer(idx)} creates it on first use) and a counter
+\code{seq_len}. \code{cache_append(layer_cache, name, t, dim)} concatenates the new tensor to the stored one,
+saves it and returns the whole thing; with \code{layer_cache=None} it returns \code{t} unchanged, so the
+attention code needs no \texttt{if}. \code{num_bytes()} adds up \code{numel() * element_size()}.
+\end{incode}
+
+The caller has two duties: pass the right \code{offset} (the number of tokens already seen) and advance
+\code{seq_len} \emph{once} per forward pass, after all layers. Nothing in \texttt{cache.py} does it.
+
+\textbf{Does it change the output?} It should not. The script behind this document feeds 6 tokens as
+$3+2+1$ through both attention classes, with \texttt{eager} and \texttt{sdpa}, with RoPE, ALiBi and no positions:
+every combination matches the single full forward pass.
+
+\begin{why}[Size of the cache]
+\[
+  \text{bytes} = 2 \cdot L\cdot B\cdot H_{kv}\cdot d\cdot T\cdot \text{bytes per number}
+\]
+For 4 layers, $H_{kv}=4$, $d=32$, $T=256$, float32: $2\cdot4\cdot4\cdot32\cdot256\cdot4 = 1$\,MiB. It grows
+linearly with sequence length and batch size, and for large models it can outweigh everything else in memory
+traffic. The next two sections are ways of shrinking it.
+\end{why}
+
+\proscons{
+  \item Generation becomes much faster.
+  \item Exact: no approximation.
+  \item Tiny, readable implementation.
+}{
+  \item Memory grows with every token.
+  \item \texttt{torch.cat} allocates and copies the whole history at each step. A preallocated
+        (``static'') cache avoids that at the cost of reserving memory up front.
+  \item No use during training, where the sequence is processed at once.
+}

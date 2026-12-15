@@ -1,0 +1,131 @@
+\section{Normalization: \texttt{norm.py}}
+\label{sec:norm}
+
+\subsection{The problem}
+
+Dozens of layers multiply and add the same vectors. Their size can drift, grow or shrink, and each layer then
+chases a moving target. Normalization resets the scale of every token vector before it enters a sub-layer.
+
+\textbf{Which numbers are averaged?} Only those of \emph{one token}: the last axis. Nothing depends on the other
+tokens or the other sentences in the batch, so it behaves the same in training and in generation, and with any
+batch size.
+
+\begin{panel}
+\begin{tikzpicture}[x=0.55cm,y=0.45cm]
+  \foreach \r/\w in {0/the,1/dog,2/bites,3/a,4/man}{
+    \node[anchor=east,font=\scriptsize,text=muted] at (-0.1,-\r-0.45) {\w};
+    \foreach \c in {0,...,7}{\fill[cX!25!panelbg] (\c,-\r) rectangle ++(0.94,-0.9);}}
+  \foreach \c in {0,...,7}{\fill[cO!70!panelbg] (\c,-1) rectangle ++(0.94,-0.9);}
+  \draw[white,line width=1.2pt] (0,-1) rectangle ++(8,-0.95);
+  \node[font=\scriptsize,text=muted] at (4,0.6) {$C$ features $\rightarrow$};
+  \node[font=\footnotesize,anchor=west,align=left] at (9,-2.2) {LayerNorm / RMSNorm:\\statistics over one row\\[3pt]
+    \textcolor{muted}{(BatchNorm would use a column,}\\\textcolor{muted}{across many examples)}};
+\end{tikzpicture}
+\figcap{Each row is normalized on its own.}
+\end{panel}
+
+\subsection{LayerNorm}
+
+\begin{align*}
+  \mu &= \frac1C\sum_{i=1}^{C}x_i && \text{(1) mean}\\
+  \sigma^2 &= \frac1C\sum_{i=1}^{C}(x_i-\mu)^2 && \text{(2) variance}\\
+  y_i &= \gamma_i\,\frac{x_i-\mu}{\sqrt{\sigma^2+\varepsilon}}+\beta_i && \text{(3) standardize, then scale and shift}
+\end{align*}
+$\gamma$ (\code{weight}, starts at 1) and $\beta$ (\code{bias}, starts at 0) are learned, so the layer can
+recover any scale it needs. $\varepsilon$ avoids dividing by zero.
+
+\subsection{RMSNorm}
+
+Zhang and Sennrich hypothesized that the useful part is the rescaling, not the recentring, and dropped $\mu$ and
+$\beta$:
+\[
+  y_i=\gamma_i\,\frac{x_i}{\sqrt{\frac1C\sum_j x_j^2+\varepsilon}} .
+\]
+If $\mu$ happens to be 0, the two are identical.
+
+\subsection{Numbers}
+
+\begin{panel}
+\fitfig{norm_numbers}
+\figcap{The vector of ``dog'' from the example, normalized both ways ($\gamma=1$, $\beta=0$).}
+\end{panel}
+
+\subsection{The geometry}
+
+After RMSNorm (before $\gamma$) every vector satisfies $\sum_i y_i^2=C$: it lies on a sphere of radius
+$\sqrt C$. Only the \emph{direction} is kept. LayerNorm first removes the component along
+$(1,1,\dots,1)$, then does the same within what is left.
+
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=1cm,arr/.style={-{Stealth[length=2.4mm]},line width=1.5pt}]
+  \foreach \x/\title in {0/RMSNorm,7/LayerNorm}{
+    \begin{scope}[xshift=\x cm]
+      \draw[muted!50] (-2.3,0)--(2.6,0) (0,-1.9)--(0,2.6);
+      \draw[muted] (0,0) circle (1.414);
+      \node[font=\footnotesize] at (0,3.0) {\title};
+    \end{scope}}
+  % RMSNorm: project radially. x = (2.4, 1.2)
+  \draw[arr,cX] (0,0)--(2.4,1.2) node[above] {$x=(2.4,\,1.2)$};
+  \draw[arr,cP] (0,0)--(1.265,0.632) node[below right] {$y$};
+  % LayerNorm: remove the mean, then scale
+  \begin{scope}[xshift=7cm]
+    \draw[cS,dashed] (-2,2)--(1.9,-1.9) node[right,font=\scriptsize] {mean $=0$};
+    \draw[arr,cX] (0,0)--(2.4,1.2) node[above] {$x$};
+    \draw[white,dashed] (2.4,1.2)--(0.6,-0.6);
+    \draw[arr,cQ] (0,0)--(0.6,-0.6) node[left,xshift=-2pt] {$x-\mu$};
+    \draw[arr,cO] (0,0)--(1,-1) node[right] {$y=(1,-1)$};
+  \end{scope}
+\end{tikzpicture}
+\figcap{Two features only, to be drawable. RMSNorm can end anywhere on the circle. LayerNorm in 2D can only give
+$\pm(1,-1)$: centring removes one degree of freedom. With hundreds of features that loss is small.}
+\end{panel}
+
+\subsection{Invariances, and where it is placed}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+If the input is\dots & LayerNorm output & RMSNorm output\\\midrule
+multiplied by $a>0$ & unchanged & unchanged\\
+shifted by a constant & unchanged & changes\\
+\bottomrule
+\end{tabular}
+\end{center}
+(Exactly so when $\varepsilon$ is negligible.)
+
+The 2017 Transformer normalizes \emph{after} adding the residual (post-norm, $\mathrm{LN}(x+\mathrm{Sublayer}(x))$).
+GPT-2 moved it to the \emph{input} of each sub-layer (pre-norm, $x+\mathrm{Sublayer}(\mathrm{LN}(x))$), with one
+extra norm after the last layer. \code{norm_position} in the config defaults to \code{"pre"}.
+
+\subsection{In the attention blocks}
+
+The attention variants do not normalize their inputs: the surrounding layer will, and it is not written yet. The
+one exception is MLA, which applies \code{RMSNorm(r)} to the compressed vector $c_{kv}$ \emph{before caching it}.
+
+\begin{incode}
+\code{LayerNorm} and \code{RMSNorm} are written by hand and checked in \texttt{tests/test\_norm.py}.
+\code{RMSNorm} computes in float32 and converts back, so that squaring does not lose precision with 16-bit
+types. \code{make_norm(cfg, dim)} chooses by \code{norm_type}.
+\end{incode}
+
+\begin{paper}
+Ba, Kiros and Hinton (2016) introduced layer normalization for recurrent networks, where batch statistics are
+awkward. Zhang and Sennrich (2019) report RMSNorm quality comparable to LayerNorm with running time reduced by
+7\% to 64\% across their models. That range is theirs; the gain depends on the hardware and implementation.
+\end{paper}
+
+\textbf{LayerNorm}
+\proscons{
+  \item Independent of batch and sequence length.
+  \item Invariant to shift and scale.
+}{
+  \item Two statistics and two parameter vectors.
+  \item Slightly slower.
+}
+\textbf{RMSNorm}
+\proscons{
+  \item Simpler and cheaper; used by Llama, Qwen, DeepSeek.
+  \item Fewer parameters.
+}{
+  \item Not invariant to shifts: a large common offset dominates the RMS.
+}

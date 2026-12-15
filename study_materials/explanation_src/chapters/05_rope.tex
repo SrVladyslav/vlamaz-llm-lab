@@ -1,0 +1,153 @@
+\section{Positions, part 2: RoPE}
+\label{sec:rope}
+
+\subsection{The idea}
+
+Rotary Position Embedding does not add anything to the tokens. Inside each attention layer it \emph{rotates}
+$\qv$ and $\kv$ by an angle proportional to their position. The dot product only feels the angle
+\emph{between} two arrows, so only the distance between the positions survives.
+
+\begin{panel}
+\begin{tikzpicture}[x=1.15cm,y=1.15cm,arr/.style={-{Stealth[length=2.6mm]},line width=1.8pt}]
+  \foreach \x/\qa/\ka/\title in {0/45/60/{$m=1,\;n=0$},6/120/135/{$m=4,\;n=3$}}{
+    \begin{scope}[xshift=\x*1.15cm]
+      \draw[muted!45] (0,0) circle (1.9);
+      \draw[muted!45] (-2.1,0)--(2.1,0) (0,-0.5)--(0,2.1);
+      \draw[cQ!60,dashed,line width=1pt] (0,0)--(20:1.9);
+      \draw[cK!60,dashed,line width=1pt] (0,0)--(60:1.9);
+      \draw[arr,cQ] (0,0)--(\qa:1.9);
+      \draw[arr,cK] (0,0)--(\ka:1.9);
+      \node[text=cQ] at (\qa-4:2.25) {$\qv_m$};
+      \node[text=cK] at (\ka+5:2.25) {$\kv_n$};
+      \draw[white,line width=1pt] (\qa:0.8) arc (\qa:\ka:0.8);
+      \node[font=\footnotesize] at (0,2.75) {\title};
+    \end{scope}}
+  \node[font=\footnotesize,align=left] at (10.0,1.0) {dashed: before\\solid: after,\\$25^\circ$ per position\\[4pt]
+    both: $m-n=1$,\\same white angle\\($15^\circ$), same score};
+\end{tikzpicture}
+\figcap{Moving both tokens three positions later turns both arrows by the same extra angle.}
+\end{panel}
+
+\subsection{Step by step in two dimensions}
+
+A rotation by angle $\alpha$ is the matrix
+\[
+  R(\alpha)=\begin{pmatrix}\cos\alpha&-\sin\alpha\\\sin\alpha&\cos\alpha\end{pmatrix},
+  \qquad R(\alpha)^{\top}=R(-\alpha),\qquad R(\alpha)R(\beta)=R(\alpha+\beta).
+\]
+Rotate the query of position $m$ by $m\theta$ and the key of position $n$ by $n\theta$:
+\begin{align*}
+  \big(R(m\theta)\,\qv\big)\cdot\big(R(n\theta)\,\kv\big)
+    &= \qv^{\top}R(m\theta)^{\top}R(n\theta)\,\kv && \text{dot product as matrices}\\
+    &= \qv^{\top}R(-m\theta)\,R(n\theta)\,\kv && \text{transpose = rotate back}\\
+    &= \qv^{\top}R\big((n-m)\theta\big)\,\kv && \text{only } n-m \text{ is left.}
+\end{align*}
+
+\subsection{Many dimensions: many clocks}
+
+A head of size $d$ (even) is split into $d/2$ pairs. Pair $i$ rotates with its own frequency
+\[
+  \theta_i = 10000^{-2i/d},\qquad i=0,\dots,d/2-1 .
+\]
+
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=1cm,arr/.style={-{Stealth[length=2mm]},line width=1.4pt}]
+  \foreach \i/\f/\ang/\sp in {0/1/{573}/{fast},1/0.1/{57.3}/{},2/0.01/{5.73}/{},3/0.001/{0.57}/{slow}}{
+    \begin{scope}[xshift=\i*3.9cm]
+      \draw[muted!60] (0,0) circle (1);
+      \draw[muted!60,dashed] (0,0)--(1,0);
+      \draw[arr,cP] (0,0)--(\ang:1);
+      \node[font=\footnotesize] at (0,1.45) {pair \i\ \textcolor{muted}{\sp}};
+      \node[font=\scriptsize,text=muted] at (0,-1.4) {dims (\i,\ \the\numexpr\i+4\relax), $\theta=\f$};
+    \end{scope}}
+\end{tikzpicture}
+\figcap{$d=8$, position 10: each pair has turned by $10\,\theta_i$ radians. Fast pairs separate neighbours, slow
+pairs separate far-away tokens, like the second and hour hands of a clock.}
+\end{panel}
+
+The score of the whole head is the sum of the scores of the pairs, and each depends only on $m-n$, so the sum
+does too.
+
+\subsection{The implementation trick: rotate-half}
+
+Building $d\times d$ rotation matrices would waste work, since they are almost all zeros. Instead:
+\[
+  R\,x = x\odot\cos + \mathrm{rotate\_half}(x)\odot\sin,
+  \qquad \mathrm{rotate\_half}([x_1,x_2])=[-x_2,\;x_1].
+\]
+
+\begin{panel}
+\begin{tikzpicture}[x=0.85cm,y=1cm]
+  \foreach \lab [count=\i from 0] in {$x_0$,$x_1$,$x_2$,$x_3$,$x_4$,$x_5$,$x_6$,$x_7$}{
+    \pgfmathsetmacro{\c}{\i<4 ? "cQ" : "cK"}
+    \draw[\c,fill=\c!30!panelbg] (\i,0) rectangle ++(0.9,0.6);
+    \node[font=\scriptsize] at (\i+0.45,0.3) {\lab};}
+  \foreach \lab [count=\i from 0] in {$-x_4$,$-x_5$,$-x_6$,$-x_7$,$x_0$,$x_1$,$x_2$,$x_3$}{
+    \pgfmathsetmacro{\c}{\i<4 ? "cK" : "cQ"}
+    \draw[\c,fill=\c!30!panelbg] (\i,-1.8) rectangle ++(0.9,0.6);
+    \node[font=\scriptsize] at (\i+0.45,-1.5) {\lab};}
+  \draw[-{Stealth[length=2mm]},muted] (2,-0.1)--(5.6,-1.1);
+  \draw[-{Stealth[length=2mm]},muted] (6,-0.1)--(2.4,-1.1);
+  \node[font=\footnotesize,anchor=west] at (8.4,0.3) {$x$};
+  \node[font=\footnotesize,anchor=west] at (8.4,-1.5) {rotate\_half$(x)$};
+  \node[font=\footnotesize,anchor=west,align=left] at (11.4,-0.6) {pair $(0,4)$ becomes\\$x_0\cos-x_4\sin$\\$x_4\cos+x_0\sin$};
+\end{tikzpicture}
+\figcap{The two halves swap places, one of them with a minus sign. This is a $90^\circ$ turn of every pair.}
+\end{panel}
+
+The RoFormer paper pairs \emph{adjacent} dimensions $(0,1),(2,3),\dots$; the code pairs $(i,\,i+d/2)$, the
+convention of Llama-style models. It is the same method with the dimensions listed in another order, which the
+learned projections can absorb.
+
+\subsection{Checked on the code}
+
+\begin{center}
+\input{generated/rope_table.tex}
+\end{center}
+One random $\qv$ and $\kv$ of size 4, rotated by \code{RotaryEmbedding}: equal distances give equal scores.
+Note that the score oscillates with the distance: a larger distance is \emph{not} automatically a smaller score.
+
+\subsection{How it works in each attention variant}
+
+\begin{itemize}
+  \item \textbf{MHA / GQA / MQA}: $\qv$ and $\kv$ are rotated right after projection, \emph{before} the keys
+        are cached, so old keys are never rotated again. All heads use the same angles. $\vv$ is not rotated:
+        position decides \emph{how much} to read, not \emph{what} is read.
+  \item \textbf{MLA}: only a separate slice of $\qv$ and one shared key slice are rotated
+        (Section~\ref{sec:mla}).
+\end{itemize}
+
+\begin{why}[Three properties for free]
+No parameters. A rotation keeps the length of a vector, since
+$(a\cos-b\sin)^2+(a\sin+b\cos)^2=a^2+b^2$. And with a cache, only the \code{offset} is needed to continue at the
+right angle.
+\end{why}
+
+\begin{paper}
+Su et al.\ (2021) derive the method from the requirement that $\langle f(q,m),f(k,n)\rangle$ depend on positions
+only through $m-n$. They also argue that their frequencies give a long-term decay trend (\S3.3). Press et al.\
+(2021) found that RoPE extrapolates better than sinusoids, but only by about 100--200 tokens beyond the training
+length in their experiments.
+\end{paper}
+
+\begin{incode}
+\code{RotaryEmbedding(dim, max_len, theta)} precomputes \texttt{cos} and \texttt{sin} tables of shape
+(\code{max_len}, $d$). \code{forward(x, offset)} takes the rows starting at \code{offset}. \code{dim} must be
+even.
+\end{incode}
+
+\begin{careful}
+The tables stop at \code{max_len}. If a chunk of several tokens starts near the end so that only one row is left,
+broadcasting reuses that single angle for all of them, with no error. Positions must stay below
+\code{max_position_embeddings}.
+\end{careful}
+
+\proscons{
+  \item Relative positions from a parameter-free operation.
+  \item Acts in every layer; very widely used (Llama, Qwen, DeepSeek).
+  \item Cheap, and friendly to the KV cache.
+}{
+  \item Does not by itself prefer nearby tokens.
+  \item Limited extrapolation beyond the trained length.
+  \item Does not combine with low-rank K/V compression without extra work (MLA).
+}

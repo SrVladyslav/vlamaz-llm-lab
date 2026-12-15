@@ -1,0 +1,49 @@
+\renewcommand{\refname}{References}
+\begin{thebibliography}{99}\small
+\addcontentsline{toc}{section}{References}\markboth{References}{References}
+\bibitem{vaswani} A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N.~Gomez, \L.~Kaiser,
+  I.~Polosukhin. \emph{Attention Is All You Need}. 2017. \url{https://arxiv.org/abs/1706.03762}\\
+  Scaled dot-product and multi-head attention, sinusoidal positions.
+\bibitem{shazeer} N.~Shazeer. \emph{Fast Transformer Decoding: One Write-Head is All You Need}. 2019.
+  \url{https://arxiv.org/abs/1911.02150}\\ Multi-query attention.
+\bibitem{ainslie} J.~Ainslie, J.~Lee-Thorp, M.~de Jong, Y.~Zemlyanskiy, F.~Lebr\'on, S.~Sanghai. \emph{GQA:
+  Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints}. 2023.
+  \url{https://arxiv.org/abs/2305.13245}\\ Grouped-query attention.
+\bibitem{deepseek} DeepSeek-AI. \emph{DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts
+  Language Model}. 2024. \url{https://arxiv.org/abs/2405.04434}\\ Multi-head latent attention.
+\bibitem{ln} J.~L.~Ba, J.~R.~Kiros, G.~E.~Hinton. \emph{Layer Normalization}. 2016.
+  \url{https://arxiv.org/abs/1607.06450}
+\bibitem{rms} B.~Zhang, R.~Sennrich. \emph{Root Mean Square Layer Normalization}. 2019.
+  \url{https://arxiv.org/abs/1910.07467}
+\bibitem{rope} J.~Su, Y.~Lu, S.~Pan, A.~Murtadha, B.~Wen, Y.~Liu. \emph{RoFormer: Enhanced Transformer with
+  Rotary Position Embedding}. 2021. \url{https://arxiv.org/abs/2104.09864}
+\bibitem{alibi} O.~Press, N.~A.~Smith, M.~Lewis. \emph{Train Short, Test Long: Attention with Linear Biases
+  Enables Input Length Extrapolation}. 2021. \url{https://arxiv.org/abs/2108.12409}
+
+\bibitem{gpt2} A.~Radford, J.~Wu, R.~Child, D.~Luan, D.~Amodei, I.~Sutskever. \emph{Language Models are
+  Unsupervised Multitask Learners}. 2019.
+  \url{https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf}\\
+  Also used here: pre-norm placement. \emph{(Not in PAPERS.md.)}
+\bibitem{gelu} D.~Hendrycks, K.~Gimpel. \emph{Gaussian Error Linear Units (GELUs)}. 2016.
+  \url{https://arxiv.org/abs/1606.08415}\\ For the MLP preview. \emph{(Not in PAPERS.md.)}
+\bibitem{glu} N.~Shazeer. \emph{GLU Variants Improve Transformer}. 2020. \url{https://arxiv.org/abs/2002.05202}\\
+  For the MLP preview. \emph{(Not in PAPERS.md.)}
+\end{thebibliography}
+
+References 1--8 are the papers listed in \texttt{PAPERS.md}; 9--11 were added for this document.
+
+\subsection*{Where each lives}
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+File & Contents & Sections\\\midrule
+\texttt{src/model/attention.py} & \texttt{attend}, \texttt{LabAttention}, \texttt{LabMLAttention} &
+  \ref{sec:attend}, \ref{sec:mha}, \ref{sec:mqa}, \ref{sec:mla}\\
+\texttt{src/model/positional.py} & learned, sinusoidal, RoPE, ALiBi &
+  \ref{sec:abs}, \ref{sec:rope}, \ref{sec:alibi}\\
+\texttt{src/model/cache.py} & \texttt{KVCache}, \texttt{cache\_append} & \ref{sec:cache}\\
+\texttt{src/model/norm.py} & \texttt{LayerNorm}, \texttt{RMSNorm} & \ref{sec:norm}\\
+\bottomrule
+\end{tabular}
+\end{center}
