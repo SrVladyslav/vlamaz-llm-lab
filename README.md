@@ -19,27 +19,52 @@ uv sync
 
 On Windows, run these from Git Bash.
 
+Build a model and run one forward pass:
+
+```python
+import torch
+from src.config import ModelConfig
+from src.model import LabForCausalLM
+
+model = LabForCausalLM(ModelConfig(vocab_size=65))
+ids = torch.randint(0, 65, (2, 16))          # (batch, tokens)
+out = model(ids, labels=ids)
+print(out.logits.shape, out.loss.item())     # (2, 16, 65), loss close to ln(65) = 4.17
+```
+
 ## Structure
 
 ```
 .
 ├── src/
 │   ├── config.py            # model and training configuration
-│   └── model/
-│       ├── attention.py     # attention function (layers in progress)
-│       ├── cache.py         # KV cache
-│       ├── norm.py          # LayerNorm and RMSNorm
-│       └── positional.py    # positional encodings
+│   ├── model/
+│   │   ├── attention.py     # MHA / MQA / GQA and MLA
+│   │   ├── cache.py         # KV cache
+│   │   ├── decoder_layer.py # one Transformer block
+│   │   ├── mlp.py           # dense, gated and mixture-of-experts MLPs
+│   │   ├── modeling.py      # the complete model
+│   │   ├── norm.py          # LayerNorm and RMSNorm
+│   │   └── positional.py    # positional encodings
+│   └── infer/
+│       └── generation.py    # text generation (placeholder)
 ├── tests/
 │   ├── conftest.py          # small model config and fixed seed for the tests
+│   ├── test_attention.py
 │   ├── test_config.py
+│   ├── test_mlp.py
+│   ├── test_model.py
 │   ├── test_norm.py
 │   └── test_positional.py
-├── papers/
-│   └── README.md            # key papers behind the model components
+├── study_materials/
+│   ├── PAPERS.md            # key papers behind the model components
+│   ├── explanation.pdf      # illustrated explanation of the components
+│   └── explanation_src/     # LaTeX and Python sources of the PDF
 ├── questions/
 │   ├── cache.md             # questions and answers about the KV cache
+│   ├── mlp.md               # questions and answers about the MLP
 │   └── rope.md              # questions and answers about RoPE
+├── configs/                 # YAML run files (none yet)
 ├── benchmarks/              # benchmarks (empty for now)
 ├── scripts/
 │   ├── test.sh
@@ -63,15 +88,43 @@ On Windows, run these from Git Bash.
 
 `make_absolute_pos` builds the absolute one selected by `position_embedding_type`, and returns `None` for `rope`, `alibi` and `none`.
 
-**Attention** ([src/model/attention.py](src/model/attention.py), in progress): `attend` computes scaled dot-product attention, causal or not, with the `eager` or `sdpa` implementation. It accepts an additive bias, such as ALiBi, and more keys than queries, as needed with a KV cache. The layers, `LabAttention` and `LabMLAttention`, are still empty placeholders, so RoPE and the KV cache are not connected yet.
+**Attention** ([src/model/attention.py](src/model/attention.py)): `attend` computes scaled dot-product attention, causal or not, with the `eager` or `sdpa` implementation. Two layers are built on it, and `make_attention` picks one from the `attn_type` field. Both work with RoPE, ALiBi and the KV cache.
+
+| Layer            | `attn_type` | Variants                                                |
+| ---------------- | ----------- | ------------------------------------------------------- |
+| `LabAttention`   | `mha`       | MHA, GQA and MQA, chosen with `num_key_value_heads`     |
+| `LabMLAttention` | `mla`       | Multi-head latent attention, as in DeepSeek-V2          |
 
 **KV cache** ([src/model/cache.py](src/model/cache.py)): `KVCache` keeps one dictionary of tensors per layer, `cache_append` adds the tensors of the new tokens to it, and `num_bytes` reports its size.
 
+**MLP** ([src/model/mlp.py](src/model/mlp.py)): `make_mlp` picks one from the `mlp_type` field.
+
+| `mlp_type` | Class          | Description                                 |
+| ---------- | -------------- | ------------------------------------------- |
+| `mlp`      | `LabMLP`       | Dense, as in GPT-2                          |
+| `gated`    | `LabGatedMLP`  | Gated, as in Llama (SwiGLU with `silu`)     |
+| `moe`      | `LabSparseMoE` | Sparse mixture of experts, as in Mixtral    |
+
+**Decoder layer** ([src/model/decoder_layer.py](src/model/decoder_layer.py)): `LabDecoderLayer` joins attention and MLP, each with a residual connection, in pre-norm or post-norm order (`norm_position`).
+
+**Model** ([src/model/modeling.py](src/model/modeling.py)): `LabModel` stacks the embeddings, the layers and the final norm, and `LabForCausalLM` adds the output head. It follows the Hugging Face API and parameter names, and includes:
+
+- The next-token loss, plus the router loss with MoE
+- Weight tying between embeddings and output head
+- Looped layers (`num_loops`)
+- Parameter, KV cache and FLOP counts
+- An AdamW optimizer
+- `save_pretrained` and `from_pretrained` (`config.json` + `model.safetensors`)
+
+Text generation is not implemented yet, so `generate` does not work.
+
 ## Study notes
 
+- [Explanation of the components (PDF)](study_materials/explanation.pdf)
 - [RoPE: questions and answers](questions/rope.md)
 - [KV cache: questions and answers](questions/cache.md)
-- [Key papers](papers/README.md)
+- [MLP: questions and answers](questions/mlp.md)
+- [Key papers](study_materials/PAPERS.md)
 
 ## Configuration
 
@@ -104,9 +157,15 @@ All fields and their defaults are in [src/config.py](src/config.py).
 - [x] Positional encodings (learned, sinusoidal, RoPE, ALiBi)
 - [x] Tests for the sinusoidal, RoPE and ALiBi encodings
 - [x] KV cache
-- [ ] Attention layers (MHA / MQA / GQA)
-- [ ] MLA
-- [ ] Tests for the attention and the KV cache
+- [x] Attention layers (MHA / MQA / GQA)
+- [x] MLA
+- [x] Tests for the attention and the KV cache
+- [x] MLP, gated MLP and mixture of experts, with tests
+- [x] Decoder layer and complete model, with tests
+- [ ] Text generation
+- [ ] Data and training loop
+- [ ] YAML run files
+- [ ] Benchmarks
 
 ## A note on comments
 
