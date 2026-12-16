@@ -111,7 +111,7 @@ class TrainConfig:
     eval_interval: int = 250
     eval_batches: int = 50  # Fixed validation batches
     gpu_peak_tflops: float = 0.0  # For MFU, 0 = deactivated.
-    wandb_projecty: str = ""  # "" = without Weights &Biases (only log.jsonl)
+    wandb_project: str = ""  # "" = without Weights &Biases (only log.jsonl)
 
 
 @dataclass
