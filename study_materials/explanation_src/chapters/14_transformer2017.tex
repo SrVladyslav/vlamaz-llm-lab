@@ -1,0 +1,143 @@
+\section{Model 1: the 2017 Transformer (MHA)}
+\label{sec:m2017}
+
+Vaswani et al., \emph{Attention Is All You Need}. The base model: width 512, 8 heads of size 64, MLP of 2048,
+6 layers. It was built for translation with an encoder and a decoder; what follows is its \textbf{decoder-only}
+form, the shape that language models later kept. Attention is \textbf{MHA}: every query head has its own keys and
+values.
+
+\subsection{The whole model on one page}
+\modeldiagram{t2017}{The 2017 design: positions added once at the bottom, LayerNorm \emph{after} each residual sum.}
+
+\subsection{Step 1: words become vectors, positions are added}
+
+\[
+  X=\sqrt{C}\,E[\text{ids}]+P,\qquad P_{t,2i}=\sin\!\frac{t}{10000^{2i/C}},\quad P_{t,2i+1}=\cos\!\frac{t}{10000^{2i/C}} .
+\]
+\begin{panel}
+\fitfig{t2017_embed}
+\figcap{The position is mixed into the token vector itself, once. Everything above sees only the sum.}
+\end{panel}
+
+\textbf{Why.} Attention is blind to order: shuffling the tokens shuffles the outputs. Adding a different vector at
+each position breaks that. Sinusoids need no training and give smooth, position-like patterns at many
+frequencies. The factor $\sqrt C$ is in the paper (Section 3.4); its effect is to make the word vector large
+compared with the positional one.
+\repo{s_sin}
+\repo{ref_embed}
+
+\subsection{Step 2: queries, keys and values}
+
+\[
+  Q=XW_q^{\top},\quad K=XW_k^{\top},\quad V=XW_v^{\top}\qquad\text{each }(T\times C),\ \text{cut into $H$ heads of $d=C/H$.}
+\]
+\begin{panel}
+\fitfig{t2017_qkv}
+\figcap{MHA: four query heads, four key heads, four value heads. In the post-norm design the raw $X$ goes into the
+three projections.}
+\end{panel}
+\repo{s_proj}
+
+\textbf{Why three maps.} A token needs to say three different things: what it is looking for ($\qv$), how it
+should be found ($\kv$) and what it hands over if chosen ($\vv$). \textbf{Why several heads.} One softmax row can
+only express one blend. With $H$ heads of size $C/H$, the model can attend to several kinds of relation at once,
+for the same total cost as one full-size head.
+
+\subsection{Step 3: every head compares and blends}
+
+\[
+  A_h=\mathrm{softmax}\Big(\frac{Q_hK_h^{\top}}{\sqrt d}+\text{mask}\Big),\qquad O_h=A_hV_h .
+\]
+Here $\Km$ has as many heads as $\Qm$, so head $h$ is compared with \emph{its own} keys:
+
+\begin{panel}
+\fitfig{t2017_sharing}
+\figcap{MHA: $Q_1K_1^{\top},\dots,Q_4K_4^{\top}$. Four different keys (four colours), four different attention
+patterns. Grey cells are the future.}
+\end{panel}
+\repo{s_attend}
+\repo{s_eager}
+
+\textbf{Why $\sqrt d$.} If the entries of $\qv$ and $\kv$ have variance 1, their dot product has variance $d$. For
+$d=64$ the scores would be around $\pm8$ and the softmax almost all-or-nothing, with tiny gradients. Dividing by
+$\sqrt d$ brings the variance back to 1.
+
+\subsection{Step 4: join the heads, add, normalize}
+
+\[
+  \mathrm{MHA}(X)=[O_1\,|\,\dots\,|\,O_H]\,W_o^{\top},\qquad X_1=\mathrm{LayerNorm}\big(X+\mathrm{MHA}(X)\big).
+\]
+\begin{panel}
+\fitfig{t2017_output}
+\figcap{$W_o$ lets the heads' findings mix. The sum keeps the original token; LayerNorm then brings it to mean 0,
+variance 1.}
+\end{panel}
+\repo{s_out}
+\repo{ref_post}
+\repo{s_layernorm}
+
+\subsection{Step 5: the feed-forward network}
+
+\[
+  \mathrm{FFN}(x)=\max(0,\;xW_1^{\top}+b_1)\,W_2^{\top}+b_2,\qquad X_2=\mathrm{LayerNorm}(X_1+\mathrm{FFN}(X_1)).
+\]
+\begin{panel}
+\fitfig{t2017_mlp}
+\figcap{$8\to32\to8$, the $4\times$ expansion of the paper ($512\to2048\to512$), with biases.}
+\end{panel}
+\repo{s_mlp}
+
+\textbf{Why.} Attention only takes weighted averages of values; this is where each token is transformed
+non-linearly (Section~\ref{sec:mlp}).
+
+\subsection{Step 6: from the last vector to the next word}
+
+\begin{panel}
+\fitfig{t2017_head}
+\figcap{The vector at ``man'' is compared with every word of the vocabulary. The weights are untrained, so the
+winner means nothing.}
+\end{panel}
+\repo{ref_head}
+
+\subsection{Cost: parameters, compute, memory}
+
+\begin{center}\small\input{generated/cost_t2017.tex}\end{center}
+
+Per layer: attention $=4C^2$ (four $C\times C$ matrices) and FFN $=2\cdot C\cdot 4C=8C^2$, so two thirds of the
+layer is the MLP. The cache holds $2Hd=2C$ numbers per token and layer:
+
+\begin{center}\small\input{generated/variants_t2017.tex}\end{center}
+
+\subsection{Why this design, and what later models changed}
+
+\proscons{
+  \item Every head is independent: the most expressive attention of the four.
+  \item Simple and symmetric: one formula for q, k, v.
+  \item No positional machinery inside attention.
+}{
+  \item The largest cache per unit of width: $2C$ numbers per token and layer.
+  \item Post-norm needs a warm-up and is harder to train deep.
+  \item Absolute positions, added once, generalize poorly to longer texts.
+  \item ReLU neurons can die.
+}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+Choice & Why it was reasonable & What the later models do, and why\\\midrule
+MHA & several views at equal cost & MQA, GQA, MLA: reading $H$ sets of keys and values from memory became the limit at generation time\\
+sinusoidal & no parameters & RoPE: relative offsets, applied in every layer\\
+LayerNorm, post & stabilizes each sum & RMSNorm, pre: cheaper, and a clean gradient path\\
+ReLU MLP $4C$ & cheap, non-linear & gated MLPs: better quality at equal cost\\
+tied embeddings & fewer parameters & Gemma keeps it; Llama 3 8B does not\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{careful}[The real paper against these blocks]
+The paper also has an \textbf{encoder} (attention without mask) and \textbf{cross-attention}, where the queries
+come from the decoder and the keys and values from the encoder. \code{LabAttention(cfg, is_causal=False)} covers
+the encoder's self-attention; cross-attention is not possible, since \code{forward} takes one input. The paper
+applies dropout of 0.1 to each sub-layer's output, which these blocks do not do. Its base model, both halves
+together, has 65 million parameters.
+\end{careful}

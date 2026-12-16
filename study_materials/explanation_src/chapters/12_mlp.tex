@@ -1,0 +1,222 @@
+\section{The MLP: \texttt{mlp.py}}
+\label{sec:mlp}
+
+\subsection{The idea}
+
+Attention moves information \emph{between} tokens. The MLP (feed-forward network) then works on each token
+\emph{alone}, with the same weights at every position:
+\[
+  y_{t}=f(x_{t})\qquad\text{the output of token $t$ depends only on the input of token $t$.}
+\]
+So the MLP needs no causal mask and no KV cache. It is also where most of the parameters live: about $8C^2$ per
+layer, against about $4C^2$ for attention. \texttt{mlp.py} has three versions, chosen by \code{mlp_type}: dense,
+gated and mixture of experts.
+
+\subsection{The dense MLP, one step at a time}
+
+\[
+  h=xW_{up}^{\top}+b_{up}\ \ (1\times d_{ff}),\qquad a=\phi(h),\qquad y=aW_{down}^{\top}+b_{down}\ \ (1\times C).
+\]
+The figure follows the token ``bites'' through a tiny MLP with $C=8$ and $d_{ff}=6$, without biases.
+
+\begin{panel}
+\fitfig{mlp_token}
+\figcap{Expand, bend, contract. Each column of $W_{up}^{\top}$ is one neuron's weight vector.}
+\end{panel}
+
+\begin{why}[Why expand, bend, contract]
+\textbf{Expand.} Every column of $W_{up}^{\top}$ asks one question of the token: a dot product, large when the
+token points in that direction. $d_{ff}>C$ lets the layer ask more questions than it has features.\par
+\textbf{Bend.} Without $\phi$ the two matrices would merge into one:
+\[
+  (xW_{up}^{\top})W_{down}^{\top}=x\,\big(W_{down}W_{up}\big)^{\top}=x\,M^{\top}.
+\]
+The expansion would cost parameters and add nothing. The non-linearity makes the answer depend on \emph{which}
+neurons fired.\par
+\textbf{Contract.} The result must have size $C$ again, so that it can be \emph{added} to the token vector
+(the residual connection, Section~\ref{sec:assembly}).
+\end{why}
+
+\subsection{The same product, read as a memory}
+
+A matrix times a vector is a weighted sum of the matrix's columns. So the second step says: \emph{each neuron
+that fired adds its own vector to the token}, in proportion to how strongly it fired.
+
+\begin{panel}
+\fitfig{mlp_memory}
+\figcap{$W_{up}$ holds the ``keys'' (patterns to detect), $W_{down}$ the ``values'' (what to write when detected).}
+\end{panel}
+
+\begin{paper}
+Geva et al.\ (2021), \emph{Transformer Feed-Forward Layers Are Key-Value Memories}: in the language models they
+studied, keys correlate with textual patterns in the training data, and each value induces a distribution over
+the next word. This is an interpretation of trained models, not something the code enforces.
+\end{paper}
+
+\subsection{The activations in \texttt{hidden\_act}}
+
+\[
+\begin{array}{lll}
+\mathrm{ReLU}(x)=\max(0,x) & \quad & \mathrm{ReLU}'(x)=\mathbf 1[x>0]\\[3pt]
+\mathrm{GELU}(x)=x\,\Phi(x) & & \mathrm{GELU}'(x)=\Phi(x)+x\,\varphi(x)\\[3pt]
+\mathrm{SiLU}(x)=x\,\sigma(x) & & \mathrm{SiLU}'(x)=\sigma(x)\big(1+x(1-\sigma(x))\big)
+\end{array}
+\]
+$\Phi$ is the cumulative distribution of the standard normal, $\varphi$ its density and
+$\sigma(x)=1/(1+e^{-x})$. The derivative matters because it is what training multiplies the error by: where it is
+0, nothing is learned. The key \code{gelu_pytorch_tanh} is the approximation
+$\tfrac12x\big(1+\tanh\big[\sqrt{2/\pi}\,(x+0.044715\,x^3)\big]\big)$ of GELU.
+
+\begin{panel}
+\genfig{activation_curves}
+\figcap{Each function (left) and its slope (right), computed with \code{ACT2FN}.}
+\end{panel}
+
+\begin{center}\footnotesize
+\input{generated/activation_table.tex}
+\end{center}
+
+\begin{why}[Why the smooth ones replaced ReLU]
+For a negative input ReLU outputs 0 \emph{and} has slope 0: a neuron that is negative for every token gets no
+gradient and stays dead. GELU and SiLU ($=$ Swish with $\beta=1$) keep a small slope for moderately negative
+inputs, so such a neuron can recover. Both read as ``the input times how much of it should pass''. ReLU keeps
+two advantages: it is the cheapest, and it produces exact zeros.
+\end{why}
+
+\subsection{The gated MLP (GeGLU, SwiGLU)}
+\label{sec:gated}
+
+Two expansions run side by side. One is left linear (the content), the other goes through $\phi$ and multiplies
+it cell by cell:
+\[
+  y=\Big(\underbrace{\phi(xW_{gate}^{\top})}_{\text{gate}}\odot\underbrace{xW_{up}^{\top}}_{\text{content}}\Big)
+  W_{down}^{\top}.
+\]
+With $\phi=$ SiLU this is \textbf{SwiGLU}; with $\phi=$ GELU, \textbf{GeGLU}.
+
+\begin{panel}
+\genfig{gated_numbers}
+\figcap{The token ``bites'' again. Each channel of the content is scaled by its own gate value, which can also be
+negative or larger than 1.}
+\end{panel}
+
+\begin{why}[Why multiplying helps]
+In a dense MLP one neuron is $\phi(w\cdot x)$: a fixed bend of \emph{one} direction of $x$. A gated channel is
+$\phi(w_g\cdot x)\,(w_u\cdot x)$: a product of \emph{two} learned directions, so it can express ``pass this
+feature \emph{only if} that other one is present''. Its two gradients are
+\[
+  \frac{\partial h}{\partial u}=\phi(g),\qquad \frac{\partial h}{\partial g}=\phi'(g)\,u,
+\]
+and the content branch $u$ reaches the output without being squashed. These are plausible reasons; the evidence
+is empirical, and Shazeer says the paper offers no explanation.
+\end{why}
+
+\textbf{Why $8C/3$.} Three matrices instead of two would be 1.5 times the parameters. To compare fairly:
+\[
+  \underbrace{2\,C\cdot4C}_{\text{dense}}=\underbrace{3\,C\,d_{ff}}_{\text{gated}}
+  \ \Rightarrow\ d_{ff}=\tfrac{8}{3}C .
+\]
+\code{default_intermediate} rounds it up to a multiple of 8, which suits GPU kernels: for $C=128$,
+$341\to344$, giving $3\cdot128\cdot344=132096$ weights against $2\cdot128\cdot512=131072$.
+
+\begin{paper}
+Shazeer (2020), \emph{GLU Variants Improve Transformer}: with parameters and computation matched by exactly this
+$2/3$ rule, the GeGLU and SwiGLU variants gave the best perplexities on T5.
+\end{paper}
+
+\subsection{Mixture of experts}
+\label{sec:moe}
+
+The layer holds $E$ complete gated MLPs (\emph{experts}) and a small linear \emph{router}. Each token is sent to
+only $k$ of them:
+\begin{align*}
+  p &= \mathrm{softmax}(xW_r^{\top}) && \text{one probability per expert, $1\times E$}\\
+  S &= \mathrm{top}_k(p) && \text{keep the $k$ largest}\\
+  w_i &= p_i\Big/\textstyle\sum_{j\in S}p_j && \text{rescale the kept ones to sum to 1}\\
+  y &= \textstyle\sum_{i\in S}w_i\,\mathrm{Expert}_i(x) && \text{blend their outputs}
+\end{align*}
+
+\begin{panel}
+\fitfig{moe_router}
+\figcap{The five tokens routed by \code{LabSparseMoE} with $E=4$, $k=2$. Below: how the load is shared.}
+\end{panel}
+
+\begin{panel}
+\genfig{moe_combine}
+\figcap{The output for ``bites'' is the weighted sum of its two experts.}
+\end{panel}
+
+\begin{why}[Why experts: parameters without compute]
+A dense layer uses every parameter for every token. Here the layer \emph{stores} $E$ experts but each token
+\emph{pays} for $k$. The default gives each expert the size $d_{ff}/k$, so the $k$ active ones cost about the same
+as one dense gated MLP, and the layer holds $E/k$ times more parameters.
+\end{why}
+
+\textbf{The balancing loss.} Left alone, a router tends to favour a few experts, which train more and get chosen
+even more. With $f_e$ the fraction of choices that went to expert $e$ and $P_e$ its mean probability,
+\[
+  \mathrm{aux}=E\sum_{e=1}^{E}f_e\,P_e .
+\]
+Perfectly uniform routing gives $E\cdot E\cdot\frac1E\cdot\frac1E=1$; if $k$ experts took everything it would reach
+$E/k$. The choice $f_e$ is a count, with no gradient, but $P_e$ has one:
+\[
+  \frac{\partial\,\mathrm{aux}}{\partial P_e}=E\,f_e .
+\]
+So gradient descent lowers the probability of the experts in proportion to their load. The module only stores
+\code{aux_loss}; a training loop has to add \code{router_aux_loss_coef} times it to the loss.
+
+\begin{careful}[With $k=1$ the task loss cannot teach the router]
+With one expert, $w=p/p=1$ whatever the router says, so $\partial w/\partial p=0$: the cross-entropy sends no
+gradient to the router, only the balancing loss does (checked on the code). The Switch Transformer, which uses
+$k=1$, multiplies by the \emph{original} probability $p$ instead of rescaling, and so avoids this.
+\end{careful}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+Design & How a token's output is formed\\\midrule
+Shazeer et al.\ 2017 & noisy top-$k$ gating; balancing losses built from squared coefficients of variation\\
+Switch (2021) & $k=1$; output multiplied by the router probability; the $E\sum f_eP_e$ loss, coefficient $10^{-2}$\\
+Mixtral (2024) & 8 experts, top 2, softmax over the two kept logits (the same as rescaling), SwiGLU experts\\
+DeepSeek-V2 & 2 \emph{shared} experts that every token uses, plus 6 of 160; weights are not rescaled\\
+\code{LabSparseMoE} & top $k$, rescaled, \code{LabGatedMLP} experts, Switch's balancing loss\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{The three side by side}
+
+\begin{center}\small
+\input{generated/mlp_sizes.tex}\\[2pt]
+{\footnotesize Per layer, $C=128$, no biases, automatic sizes.}
+\end{center}
+
+\proscons{
+  \item \textbf{Dense}: simplest, two matrix products, easy to study.
+  \item \textbf{Gated}: better quality at equal cost in Shazeer's tests; the usual choice today.
+  \item \textbf{MoE}: far more capacity for about the same compute per token; experts can spread across GPUs.
+}{
+  \item \textbf{Dense}: weaker per parameter.
+  \item \textbf{Gated}: three matrices, two wide branches in memory at once.
+  \item \textbf{MoE}: all experts stay in memory; needs load balancing; top-$k$ is not differentiable; this
+        implementation loops over experts in Python, clear but slow for large $E$.
+}
+
+\subsection{Your implementation}
+Copied from \code{src/model/mlp.py}.
+\repo{act2fn}
+\repo{default_intermediate}
+\repo{mlp}
+\repo{gated}
+\repo{moe}
+\repo{mlp_classes}
+\repo{make_mlp}
+\textbf{Reading it against the maths}
+\begin{itemize}
+  \item \code{self.down_proj(self.act_fn(self.up_proj(x)))} is $W_{down}\,\phi(W_{up}x)$, read from the inside out.
+  \item In the gated version, \code{*} is $\odot$; only \code{gate_proj} passes through the activation.
+  \item \code{flat = x.reshape(-1, C)} forgets which sentence a token came from: allowed because the MLP is
+        position-wise.
+  \item \code{(top_i == e).nonzero()} lists the tokens that chose expert $e$; \code{index_add_} adds each weighted
+        result back to its token.
+\end{itemize}

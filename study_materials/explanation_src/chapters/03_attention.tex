@@ -194,3 +194,14 @@ next word, training can discover it.
   \item Knows nothing about order without positional help.
   \item With a single head, one set of weights must serve every kind of relation.
 }
+
+\subsection{Your implementation}
+The whole function. The \code{eager} branch is the formula written out; the \code{sdpa} branch asks PyTorch to do the same.
+\repo{attend}
+\textbf{Reading it against the maths}
+\begin{itemize}
+\item \code{q @ k.transpose(-2, -1)} is $QK^{\top}$, and \code{q.size(-1) ** -0.5} is $1/\sqrt d$.
+\item \code{bias} is added \emph{before} the mask, so a masked cell stays $-\infty$.
+\item \code{F.softmax(scores.float(), dim=-1)} normalizes each row, in float32.
+\item \code{F.dropout(weights) @ v} is the weighted sum of values.
+\end{itemize}

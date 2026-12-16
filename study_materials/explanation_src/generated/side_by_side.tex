@@ -1,0 +1,13 @@
+\begin{tabular}{lrrrr}\toprule & 2017 (base) & Gemma 2B & Llama 3 8B & DeepSeek-V2\\\midrule
+Layers $L$ & 6 & 18 & 32 & 60\\
+Width $C$ & 512 & 2048 & 4096 & 5120\\
+Query heads $H$ & 8 & 8 & 32 & 128\\
+K/V heads $H_{kv}$ & 8 & 1 & 8 & latent\\
+Head size $d$ & 64 & 256 & 128 & 128\\
+MLP inner size & 2048 & 16384 & 14336 & 1536 per expert\\
+Parameters & 37.85M & 2.51G & 8.03G & 236G\\
+Parameters that are in MLPs & 33\% & 72\% & 70\% & $>$90\%\\
+Cache numbers per token & 6\,144 & 9\,216 & 65\,536 & 34\,560\\
+Same, if it were MHA & 6\,144 & 73\,728 & 262\,144 & 1\,966\,080\\
+Cache, 8192 tokens, 16-bit & 0.09 GiB & 0.14 GiB & 1.00 GiB & 0.53 GiB\\
+\bottomrule\end{tabular}

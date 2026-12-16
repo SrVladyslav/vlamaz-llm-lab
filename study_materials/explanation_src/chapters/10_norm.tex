@@ -99,7 +99,7 @@ extra norm after the last layer. \code{norm_position} in the config defaults to 
 
 \subsection{In the attention blocks}
 
-The attention variants do not normalize their inputs: the surrounding layer will, and it is not written yet. The
+The attention variants do not normalize their inputs: the surrounding layer will (Section~\ref{sec:assembly}). The
 one exception is MLA, which applies \code{RMSNorm(r)} to the compressed vector $c_{kv}$ \emph{before caching it}.
 
 \begin{incode}
@@ -129,3 +129,14 @@ awkward. Zhang and Sennrich (2019) report RMSNorm quality comparable to LayerNor
 }{
   \item Not invariant to shifts: a large common offset dominates the RMS.
 }
+
+\subsection{Your implementation}
+Both normalizations and the factory.
+\repo{layernorm}
+\repo{rmsnorm}
+\repo{make_norm}
+\textbf{Reading it against the maths}
+\begin{itemize}
+\item \code{dim=-1} means each token is normalized on its own, across its $C$ features.
+\item \code{LayerNorm} subtracts the mean and divides by the standard deviation; \code{RMSNorm} only divides by the root mean square.
+\end{itemize}

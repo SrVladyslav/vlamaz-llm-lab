@@ -25,12 +25,32 @@
   \url{https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf}\\
   Also used here: pre-norm placement. \emph{(Not in PAPERS.md.)}
 \bibitem{gelu} D.~Hendrycks, K.~Gimpel. \emph{Gaussian Error Linear Units (GELUs)}. 2016.
-  \url{https://arxiv.org/abs/1606.08415}\\ For the MLP preview. \emph{(Not in PAPERS.md.)}
+  \url{https://arxiv.org/abs/1606.08415}\\ \emph{(Not in PAPERS.md.)}
 \bibitem{glu} N.~Shazeer. \emph{GLU Variants Improve Transformer}. 2020. \url{https://arxiv.org/abs/2002.05202}\\
-  For the MLP preview. \emph{(Not in PAPERS.md.)}
+  \emph{(Not in PAPERS.md.)}
+\bibitem{swish} P.~Ramachandran, B.~Zoph, Q.~V.~Le. \emph{Searching for Activation Functions}. 2017.
+  \url{https://arxiv.org/abs/1710.05941}
+\bibitem{moe} N.~Shazeer, A.~Mirhoseini, K.~Maziarz, A.~Davis, Q.~Le, G.~Hinton, J.~Dean. \emph{Outrageously Large
+  Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer}. 2017. \url{https://arxiv.org/abs/1701.06538}
+\bibitem{switch} W.~Fedus, B.~Zoph, N.~Shazeer. \emph{Switch Transformers: Scaling to Trillion Parameter Models with
+  Simple and Efficient Sparsity}. 2021. \url{https://arxiv.org/abs/2101.03961}
+\bibitem{mixtral} A.~Q.~Jiang et al. \emph{Mixtral of Experts}. 2024. \url{https://arxiv.org/abs/2401.04088}
+\bibitem{geva} M.~Geva, R.~Schuster, J.~Berant, O.~Levy. \emph{Transformer Feed-Forward Layers Are Key-Value
+  Memories}. 2020. \url{https://arxiv.org/abs/2012.14913}
+\bibitem{bert} J.~Devlin, M.-W.~Chang, K.~Lee, K.~Toutanova. \emph{BERT: Pre-training of Deep Bidirectional
+  Transformers for Language Understanding}. 2018. \url{https://arxiv.org/abs/1810.04805}
+\bibitem{resnet} K.~He, X.~Zhang, S.~Ren, J.~Sun. \emph{Deep Residual Learning for Image Recognition}. 2015.
+  \url{https://arxiv.org/abs/1512.03385}
+\bibitem{prenorm} R.~Xiong et al. \emph{On Layer Normalization in the Transformer Architecture}. 2020.
+  \url{https://arxiv.org/abs/2002.04745}
+\bibitem{llama1} H.~Touvron et al. \emph{LLaMA: Open and Efficient Foundation Language Models}. 2023.
+  \url{https://arxiv.org/abs/2302.13971}\\ RMSNorm, pre-norm, SwiGLU and RoPE in the LLaMA family.
+\bibitem{llama3} Llama Team. \emph{The Llama 3 Herd of Models}. 2024. \url{https://arxiv.org/abs/2407.21783}
+\bibitem{gemma} Gemma Team. \emph{Gemma: Open Models Based on Gemini Research and Technology}. 2024.
+  \url{https://arxiv.org/abs/2403.08295}
 \end{thebibliography}
 
-References 1--8 are the papers listed in \texttt{PAPERS.md}; 9--11 were added for this document.
+References 1--8 are the papers listed in \texttt{PAPERS.md}; the others were added for this document.
 
 \subsection*{Where each lives}
 
@@ -44,6 +64,7 @@ File & Contents & Sections\\\midrule
   \ref{sec:abs}, \ref{sec:rope}, \ref{sec:alibi}\\
 \texttt{src/model/cache.py} & \texttt{KVCache}, \texttt{cache\_append} & \ref{sec:cache}\\
 \texttt{src/model/norm.py} & \texttt{LayerNorm}, \texttt{RMSNorm} & \ref{sec:norm}\\
+\texttt{src/model/mlp.py} & \texttt{LabMLP}, \texttt{LabGatedMLP}, \texttt{LabSparseMoE} & \ref{sec:mlp}\\
 \bottomrule
 \end{tabular}
 \end{center}

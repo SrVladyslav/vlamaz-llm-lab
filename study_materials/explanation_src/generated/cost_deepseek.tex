@@ -1,0 +1,10 @@
+\begin{tabular}{lrr}\toprule & toy ($C=8$, 1 layer) & real model (paper)\\\midrule
+Attention parameters per layer & 308 & --\\
+One expert (SwiGLU) & 192 & 23\,592\,960\\
+All experts of a layer & 768 & 3.82G (2 shared + 160 routed)\\
+Experts used by one token & 384 & 188.74M (2 shared + 6 routed)\\
+Total parameters & 1\,260 & 236G, of which 21G active\\\midrule
+\multicolumn{3}{l}{\emph{KV cache}}\\
+Numbers per token, all layers & 6 & 34\,560\\
+One sequence of 8192 tokens, 16-bit & & 0.53 GiB\\
+\bottomrule\end{tabular}

@@ -82,7 +82,7 @@ practice they barely do: a few dozen tokens beyond the training length.
 \code{make_absolute_pos(cfg)} in \texttt{positional.py} returns the module for \code{"learned"} or
 \code{"sinusoidal"}, and \code{None} for \code{"rope"}, \code{"alibi"} and \code{"none"}. The sinusoidal table is
 a \emph{buffer}: it moves with the model to the GPU but is never trained. Nothing adds these vectors to tokens
-yet, because the model class that would do it is not written.
+yet, because the repository has no model class yet (Section~\ref{sec:assembly} shows one assembled for this document).
 \end{incode}
 
 \proscons{
@@ -94,3 +94,15 @@ yet, because the model class that would do it is not written.
   \item Encodes absolute position, although language mostly cares about relative distance.
   \item Learned: nothing exists beyond \code{max_position_embeddings}.
 }
+
+\subsection{Your implementation}
+Copied from \code{src/model/positional.py} (docstrings and comments left out; the numbers are the file's line numbers).
+\repo{pos_learned}
+\repo{pos_sinusoidal}
+\repo{pos_make}
+\textbf{Reading it against the maths}
+\begin{itemize}
+\item \code{div} is $\omega_i=10000^{-2i/C}$, computed as $\exp(-2i\ln 10000/C)$.
+\item \code{pe[:, 0::2]} fills the even columns with sines, \code{pe[:, 1::2]} the odd ones with cosines.
+\item Both classes return rows \code{offset} to \code{offset + T}, so cached decoding gets the right positions.
+\end{itemize}

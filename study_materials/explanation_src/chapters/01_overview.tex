@@ -24,23 +24,23 @@ and, at generation time, a cache (not redoing work).
   \node[box=cS]  (n1)   at (0,-2.6) {normalization};
   \node[box=cO]  (att)  at (0,-3.8) {attention + RoPE / ALiBi};
   \node[box=cS]  (n2)   at (0,-5.0) {normalization};
-  \node[todo]    (mlp)  at (0,-6.2) {MLP (not in the repo yet)};
-  \node[todo]    (out)  at (0,-7.6) {output head (not in the repo yet)};
+  \node[box=cV]  (mlp)  at (0,-6.2) {MLP: dense, gated or experts};
+  \node[todo]    (out)  at (0,-7.6) {output head (no class in the repo yet)};
   \draw[arr] (tok)--(abs); \draw[arr] (abs)--(n1); \draw[arr] (n1)--(att);
   \draw[arr] (att)--(n2); \draw[arr] (n2)--(mlp); \draw[arr] (mlp)--(out);
   \draw[decorate,decoration={brace,amplitude=5pt},muted] (-2.55,-6.6) -- (-2.55,-2.2)
     node[midway,left=7pt,font=\scriptsize,align=right,text=muted] {one layer,\\repeated $L$ times};
   \node[box=cK,minimum width=2.4cm] (cache) at (-4.6,-1.4) {KV cache};
   \draw[arr,cK] (cache.south) |- ($(att.west)+(0,0.15)$);
-  \node[lab] at (2.6,0)    {not in \texttt{src/model} yet};
+  \node[lab] at (2.6,0)    {token embeddings: not in \texttt{src/model}};
   \node[lab] at (2.6,-1.2) {\texttt{positional.py}};
   \node[lab] at (2.6,-2.6) {\texttt{norm.py}};
   \node[lab] at (2.6,-3.8) {\texttt{attention.py}, \texttt{positional.py}};
   \node[lab] at (2.6,-5.0) {\texttt{norm.py}};
-  \node[lab] at (2.6,-6.2) {Section~\ref{sec:mlp}};
+  \node[lab] at (2.6,-6.2) {\texttt{mlp.py}};
 \end{tikzpicture}
 \figcap{Where each block sits. Residual connections (adding a sub-layer's input to its output) wrap attention and
-the MLP; the code that assembles full layers does not exist yet. The order shown is ``pre-norm'', the default in
+the MLP; the repository has no class that assembles full layers yet (Section~\ref{sec:assembly} uses one written for this document). The order shown is ``pre-norm'', the default in
 \texttt{ModelConfig}.}
 \end{panel}
 

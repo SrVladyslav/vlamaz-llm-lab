@@ -1,0 +1,125 @@
+\section{From blocks to a model}
+\label{sec:assembly}
+
+The rest of this document puts the blocks together. Your repository has the blocks but no layer or model class
+yet, so the assembly used here is a short file written for this document,
+\texttt{study\_materials/explanation\_src/reference\_model.py}. Listings from it have a yellow frame; listings
+from \texttt{src/} do not.
+
+\subsection{The whole path of a token}
+
+\begin{align*}
+  X_0 &= E[\text{ids}]\ (+\,\text{positions}) && (B,T,C) & \text{look up one vector per token}\\
+  X' &= X_\ell+\mathrm{Attn}(\mathrm{Norm}(X_\ell)) && (B,T,C) & \text{tokens exchange information}\\
+  X_{\ell+1} &= X'+\mathrm{MLP}(\mathrm{Norm}(X')) && (B,T,C) & \text{each token processes it}\\
+  Z &= \mathrm{Norm}(X_L)\,W_{head}^{\top} && (B,T,V) & \text{one score (\emph{logit}) per word}\\
+  p &= \mathrm{softmax}(Z) && (B,T,V) & \text{probability of the next token}
+\end{align*}
+The two middle lines are one \emph{layer}; they are repeated $L$ times with new weights each time. The shape
+$(B,T,C)$ never changes inside the stack, which is why layers can be stacked at will.
+
+\textbf{The embedding} is a table $E\in\mathbb R^{V\times C}$: row $w$ is the vector of word $w$. Looking up a row
+is the same as multiplying a one-hot vector by $E$, only cheaper.
+
+\textbf{The output head} compares the final vector of a position with one vector per word:
+$\mathrm{logit}_w=z\cdot W_{head}[w]$. With \emph{weight tying} (\code{tie_word_embeddings}),
+$W_{head}=E$: the model predicts the word whose embedding points most like $z$, and saves $VC$ parameters. The
+2017 paper and Gemma tie them.
+
+\subsection{Why residual connections}
+
+Each sub-layer computes a \emph{correction} that is added to its input, $y=x+f(x)$, instead of replacing it. Its
+Jacobian is
+\[
+  \frac{\partial y}{\partial x}=I+\frac{\partial f}{\partial x}.
+\]
+Through $L$ layers, training multiplies these matrices. Without the $I$ the product of many small factors
+vanishes; with it, there is always a direct path from the loss to every layer. It also means a layer that has
+learned nothing yet does roughly nothing, instead of destroying its input. The idea is from ResNet (He et al.,
+2015).
+
+\subsection{Pre-norm or post-norm}
+
+\[
+  \text{pre-norm:}\ \ x+f(\mathrm{Norm}(x))\qquad\qquad \text{post-norm (2017):}\ \ \mathrm{Norm}(x+f(x))
+\]
+
+\begin{panel}
+\begin{tikzpicture}[x=1cm,y=1cm,
+  b/.style={draw=#1,fill=#1!18!panelbg,rounded corners=2pt,minimum width=2.2cm,minimum height=0.6cm,
+    font=\scriptsize,text=white},
+  a/.style={-{Stealth[length=1.8mm]},muted,line width=0.8pt},
+  r/.style={cP,line width=1.6pt,-{Stealth[length=2mm]}}]
+  \begin{scope}
+    \node[font=\footnotesize] at (0,0.9) {\textbf{pre-norm}};
+    \node[b=cS] (n) at (0,-0.7) {Norm};
+    \node[b=cO] (f) at (0,-1.7) {attention / MLP};
+    \node[circle,draw=white,inner sep=1pt] (p) at (0,-2.8) {$+$};
+    \draw[a] (0,0.4) -- (n); \draw[a] (n)--(f); \draw[a] (f)--(p);
+    \draw[r] (0,0) -- (-1.8,0) -- (-1.8,-2.8) -- (p);
+    \draw[r] (p) -- (0,-3.7);
+    \node[font=\scriptsize,text=cP,align=center] at (0,-4.1) {the green path is untouched:\\gradients pass as they are};
+  \end{scope}
+  \begin{scope}[xshift=7cm]
+    \node[font=\footnotesize] at (0,0.9) {\textbf{post-norm}};
+    \node[b=cO] (f) at (0,-0.7) {attention / MLP};
+    \node[circle,draw=white,inner sep=1pt] (p) at (0,-1.7) {$+$};
+    \node[b=cS] (n) at (0,-2.8) {Norm};
+    \draw[a] (0,0.4) -- (f); \draw[a] (f)--(p); \draw[a] (p)--(n);
+    \draw[r] (0,0) -- (-1.8,0) -- (-1.8,-1.7) -- (p);
+    \draw[a] (n) -- (0,-3.7);
+    \node[font=\scriptsize,text=cS,align=center] at (0,-4.1) {every layer rescales the whole stream,\\including the residual};
+  \end{scope}
+\end{tikzpicture}
+\figcap{The position of the normalization decides whether there is an uninterrupted path through the stack.}
+\end{panel}
+
+\begin{paper}
+Xiong et al.\ (2020): in post-norm Transformers the gradients near the output layer are large at initialization,
+which is why they need a learning-rate warm-up; in pre-norm they are well behaved. The original Transformer is
+post-norm and used 4000 warm-up steps; GPT-2 moved the normalization to the input of each sub-layer, and Gemma
+and Llama do the same.
+\end{paper}
+
+In pre-norm the stack's output was never normalized, so one more norm is applied before the head. That is the
+``final norm''.
+
+\subsection{Training and generating}
+
+The causal mask lets one forward pass make $T$ predictions at once: position $t$ predicts token $t+1$ without
+seeing it. The loss is the average surprise at the true next token (cross-entropy), plus the balancing term of
+MoE models:
+\[
+  \mathcal L=-\frac1{T}\sum_{t=1}^{T}\log p_t[\text{token}_{t+1}]\;+\;\lambda\sum_{\text{layers}}\mathrm{aux}.
+\]
+When generating, the model predicts one token, appends it, and repeats. The KV cache makes each step process only
+the new token: \code{offset} tells the position, and each layer keeps its own keys and values.
+
+\subsection{The assembly used here}
+\repo{ref_layer}
+\repo{ref_model}
+\repo{ref_loss}
+
+\subsection{The four models}
+
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+\code{ModelConfig} field & Transformer 2017 & Gemma 2B & Llama 3 8B & DeepSeek-V2\\\midrule
+\code{attn_type} & \code{mha} & \code{mha} & \code{mha} & \code{mla}\\
+\code{num_key_value_heads} & $=H$ (\textbf{MHA}) & 1 (\textbf{MQA}) & $H/4$ (\textbf{GQA}) & unused (\textbf{MLA})\\
+\code{position_embedding_type} & \code{sinusoidal} & \code{rope} & \code{rope} & \code{rope}\\
+\code{norm_type} & \code{layernorm} & \code{rmsnorm} & \code{rmsnorm} & \code{rmsnorm}\\
+\code{norm_position} & \code{post} & \code{pre} & \code{pre} & \code{pre}\\
+\code{mlp_type} & \code{mlp} & \code{gated} & \code{gated} & \code{moe}\\
+\code{hidden_act} & \code{relu} & {\scriptsize\code{gelu_pytorch_tanh}} & \code{silu} & \code{silu}\\
+\code{tie_word_embeddings} & true & true & false & false\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Note that \code{attn_type="mha"} covers MHA, GQA and MQA: only the number of K/V heads changes.
+
+Each model is walked through the same way, with the same sentence. The \textbf{toy} version keeps every choice
+and the ratios of the real one, but has $C=8$, 4 query heads of size 2, one layer and random, untrained weights,
+so that every matrix fits on the page. Its probabilities are therefore meaningless as language; the operations
+are exactly the real ones. The \textbf{real} sizes appear in the diagrams and the cost tables.

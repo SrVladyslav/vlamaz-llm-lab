@@ -1,0 +1,152 @@
+\section{Model 2: Gemma 2B (MQA)}
+\label{sec:mgemma}
+
+Gemma Team, \emph{Gemma: Open Models Based on Gemini Research and Technology}, 2024. Width 2048, 18 layers,
+8 query heads of size 256 and \textbf{one} key/value head: multi-query attention (\textbf{MQA}). RoPE, RMSNorm,
+pre-norm, GeGLU, and the embedding table shared with the output head.
+
+\subsection{The whole model on one page}
+\modeldiagram{gemma}{Note the single K/V head: every one of the 8 query heads reads the same keys and values.}
+
+\subsection{Step 1: words become vectors, without positions}
+
+\begin{panel}
+\genfig{gemma_embed}
+\figcap{With rotary embeddings nothing is added at the bottom; order is introduced inside each attention.}
+\end{panel}
+\repo{ref_embed}
+
+\subsection{Step 2: eight questions, one set of answers}
+
+\[
+  Q=\tilde XW_q^{\top}\ (T\times Hd),\qquad K=\tilde XW_k^{\top},\ V=\tilde XW_v^{\top}\ (T\times d),\qquad
+  \tilde X=\mathrm{RMSNorm}(X).
+\]
+\begin{panel}
+\fitfig{gemma_qkv}
+\figcap{MQA: $W_k$ and $W_v$ are one quarter as wide as in MHA here (one eighth in the real model).}
+\end{panel}
+\repo{s_proj}
+\repo{s_rmsnorm}
+
+\textbf{Why normalize first (pre-norm).} The attention always receives inputs of the same scale, while the
+residual stream itself is left untouched (Section~\ref{sec:assembly}). \textbf{Why RMSNorm.} It drops the mean
+subtraction and the bias of LayerNorm: fewer operations, fewer parameters (Section~\ref{sec:norm}).
+
+\subsection{Step 3: rotate queries and keys}
+
+\begin{panel}
+\fitfig{gemma_rope}
+\figcap{With heads of size 2 there is one frequency, so row $t$ turns by exactly $t$ radians. Real heads of size 256
+have 128 frequencies.}
+\end{panel}
+\repo{s_rope}
+\repo{s_rot}
+
+\textbf{Why.} After rotating, the score depends on the offset between the tokens:
+$(R_i\qv)\cdot(R_j\kv)=\qv\cdot R_{j-i}\kv$. It says ``how far back'', which is what language mostly needs, and it
+acts in every layer (Section~\ref{sec:rope}).
+
+\subsection{Step 4: all query heads read the same key and value}
+
+\[
+  A_h=\mathrm{softmax}\Big(\frac{Q_hK_1^{\top}}{\sqrt d}+\text{mask}\Big),\qquad O_h=A_hV_1 \qquad h=1,\dots,H .
+\]
+\begin{panel}
+\fitfig{gemma_sharing}
+\figcap{MQA: the same yellow matrix $\kv_1^{\top}$ in all four rows. The attention patterns still differ, because the
+queries differ.}
+\end{panel}
+\repo{s_cache}
+\repo{s_rep}
+\repo{s_attend}
+
+The order in the code matters: the cache is filled \emph{before} the heads are repeated, so it stores one head.
+The repetition exists only while computing the scores.
+
+\subsection{Step 5: join the heads and add}
+
+\begin{panel}
+\fitfig{gemma_output}
+\figcap{Pre-norm: the sum goes on as it is, without a normalization on the residual path.}
+\end{panel}
+\repo{s_out}
+\repo{ref_pre}
+
+Here $O_1,\dots,O_4$ are all blends of the \emph{same} value rows; they differ only in the mixing weights. $W_o$
+then combines them.
+
+\subsection{Step 6: GeGLU feed-forward}
+
+\[
+  \mathrm{GeGLU}(x)=\big(\mathrm{GELU}(xW_{gate}^{\top})\odot xW_{up}^{\top}\big)W_{down}^{\top}.
+\]
+\begin{panel}
+\fitfig{gemma_mlp}
+\figcap{$8\to64\to8$: Gemma 2B uses an inner size of $8C$ \emph{per branch}.}
+\end{panel}
+\repo{s_gated}
+
+\textbf{Why so wide.} The paper's table gives a feed-forward size of 32768 for 2B; with $2048\to16384$ in each of
+the two branches the parameter count comes out exactly as published, so that figure counts both branches.
+This is far wider than the $8C/3$ rule: the model spends its parameters in the MLPs and saves them in attention.
+
+\subsection{Step 7: the next word}
+
+\begin{panel}
+\fitfig{gemma_head}
+\figcap{The head reuses the embedding table (weight tying).}
+\end{panel}
+\repo{ref_head}
+
+\subsection{Cost: parameters, compute, memory}
+
+\begin{center}\small\input{generated/cost_gemma.tex}\end{center}
+
+The repository blocks, assembled with these sizes, have \textbf{exactly} the number of parameters in the paper's
+Table 2: 1\,981\,884\,416 without the embedding and 524\,550\,144 in it. That also shows there are no biases.
+
+\begin{center}\small\input{generated/variants_gemma.tex}\end{center}
+
+\subsection{Why MQA here}
+
+\begin{why}[The argument: memory bandwidth]
+When generating one token, a GPU must read every cached key and value from memory, and reading is slower than
+multiplying. Scoring needs about $2Hd\,T$ multiply-adds (for queries of all heads) but reads $2H_{kv}d\,T$
+numbers: $H/H_{kv}$ operations per number read. MHA has 1, too little to keep the chip busy; MQA has $H=8$.
+The arithmetic is the same in all variants; what shrinks is the traffic.
+\end{why}
+
+\begin{paper}
+Gemma's authors: the 7B model uses multi-head attention while the 2B uses multi-query attention, based on
+ablations showing that multi-query attention works well at small scales. Shazeer (2019) measured decoding
+falling from $46\,\mu s$ to $3.8\,\mu s$ per token in his setup, with BLEU 28.4 against 28.5.
+\end{paper}
+
+\proscons{
+  \item The smallest cache of the three head-sharing schemes: here $1/8$ of MHA.
+  \item Fewer parameters in K and V.
+  \item Fits long contexts and small devices.
+  \item Same code as MHA: one config value.
+}{
+  \item All heads look at one key space: less able to specialize.
+  \item Ainslie et al.\ found lower quality than MHA and GQA, and instability in some trainings.
+  \item Barely faster for training.
+}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+Against & Better or worse, and why\\\midrule
+2017 (MHA) & cache $8\times$ smaller and faster decoding; in exchange, one key space for all heads\\
+Llama 3 (GQA) & smaller cache for the same width; GQA keeps more quality, so it suits bigger models\\
+DeepSeek-V2 (MLA) & much simpler; MLA's heads keep their own keys and values from a shared compressed vector\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{careful}[The real model against these blocks]
+The released Gemma code also multiplies the embeddings by $\sqrt{C}$ (not mentioned in the paper), and
+\code{reference_model.py} does not do that for RoPE models. Gemma \textbf{7B} cannot be built with these blocks:
+it has 16 heads of size 256 with width 3072, and \code{ModelConfig} fixes the head size at $C/H$.
+\end{careful}

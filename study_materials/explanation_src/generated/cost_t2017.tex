@@ -1,0 +1,14 @@
+\begin{tabular}{lrr}\toprule & toy ($C=8$, 1 layer) & real model\\\midrule
+Attention parameters per layer & 256 & 1\,048\,576\\
+MLP parameters per layer & 552 & 2\,099\,712\\
+Embedding table & 64 & 18\,944\,000\\
+Total parameters & 904 & 37\,846\,016\\\midrule
+\multicolumn{3}{l}{\emph{Multiply-adds for one new token when 4096 tokens are cached}}\\
+q, k, v, o projections per layer & & 1.05M\\
+Scores and weighted sum per layer, $2CT$ & & 4.19M\\
+MLP per layer & & 2.10M\\
+All layers, plus the output head & & 62.98M\\\midrule
+\multicolumn{3}{l}{\emph{KV cache}}\\
+Numbers per token, all layers & 16 & 6\,144\\
+One sequence of 8192 tokens, 16-bit & & 0.09 GiB\\
+\bottomrule\end{tabular}

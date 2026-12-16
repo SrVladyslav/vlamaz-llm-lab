@@ -1,0 +1,144 @@
+\section{Model 3: Llama 3 8B (GQA)}
+\label{sec:mllama}
+
+Llama Team, \emph{The Llama 3 Herd of Models}, 2024. Width 4096, 32 layers, 32 query heads of size 128 and
+\textbf{8} key/value heads: grouped-query attention (\textbf{GQA}), four query heads per group. RoPE with
+$\theta=500\,000$, SwiGLU with inner size 14336, RMSNorm and pre-norm as in the earlier LLaMA models.
+
+\subsection{The whole model on one page}
+\modeldiagram{llama}{GQA: 32 query heads in 8 groups. Each group of four shares one key head and one value head.}
+
+\subsection{Step 1: words become vectors}
+
+\begin{panel}
+\genfig{llama_embed}
+\figcap{As in Gemma, order is introduced later by RoPE.}
+\end{panel}
+\repo{ref_embed}
+
+\subsection{Step 2: queries, and one key and value per group}
+
+\[
+  Q=\tilde XW_q^{\top}\ (T\times Hd),\qquad K=\tilde XW_k^{\top},\ V=\tilde XW_v^{\top}\ (T\times H_{kv}d),\qquad
+  \tilde X=\mathrm{RMSNorm}(X).
+\]
+\begin{panel}
+\fitfig{llama_qkv}
+\figcap{GQA with 4 query heads and 2 K/V heads: half of MHA's keys and values (a quarter in the real model).}
+\end{panel}
+\repo{s_proj}
+
+\subsection{Step 3: rotate}
+
+\begin{panel}
+\fitfig{llama_rope}
+\figcap{The same rotation as before. $\theta$ only matters for heads wider than 2, where there are several
+frequencies.}
+\end{panel}
+\repo{s_rope}
+
+\textbf{Why $\theta=500\,000$ and not 10\,000.} The frequencies are $\theta^{-2i/d}$. A larger $\theta$ makes the
+slow dimensions turn even more slowly, so distant positions still get distinct angles. That suits long contexts
+(the Llama 3 models reach 128K tokens). The paper states the value; the reason given here is the usual reading of
+the formula, not a claim of the paper.
+
+\subsection{Step 4: each group of queries shares its keys}
+
+\[
+  A_h=\mathrm{softmax}\Big(\frac{Q_hK_{g(h)}^{\top}}{\sqrt d}+\text{mask}\Big),\qquad O_h=A_hV_{g(h)},\qquad
+  g(h)=\Big\lceil \frac{h}{H/H_{kv}}\Big\rceil .
+\]
+\begin{panel}
+\fitfig{llama_sharing}
+\figcap{GQA: heads 1 and 2 read $\kv_1$ (yellow), heads 3 and 4 read $\kv_2$ (green).}
+\end{panel}
+\repo{s_cache}
+\repo{s_rep}
+\repo{s_attend}
+
+\code{repeat_interleave(2, dim=1)} turns the list $[\kv_1,\kv_2]$ into $[\kv_1,\kv_1,\kv_2,\kv_2]$, so that the
+matrix product can be done for all heads at once.
+
+\subsection{Step 5: join the heads and add}
+
+\begin{panel}
+\fitfig{llama_output}
+\figcap{Identical in form to the previous model; only where the values came from differs.}
+\end{panel}
+\repo{s_out}
+\repo{ref_pre}
+
+\subsection{Step 6: SwiGLU feed-forward}
+
+\[
+  \mathrm{SwiGLU}(x)=\big(\mathrm{SiLU}(xW_{gate}^{\top})\odot xW_{up}^{\top}\big)W_{down}^{\top}.
+\]
+\begin{panel}
+\fitfig{llama_mlp}
+\figcap{$8\to28\to8$, the real ratio $14336/4096=3.5$.}
+\end{panel}
+\repo{s_gated}
+
+\textbf{Why SiLU here and GELU in Gemma.} They are nearly the same curve (Section~\ref{sec:mlp}); both gave the
+best results in Shazeer's comparison. The choice is mostly the habit of each model family.
+
+\subsection{Step 7: the next word}
+
+\begin{panel}
+\fitfig{llama_head}
+\figcap{Llama 3 8B keeps a separate output matrix.}
+\end{panel}
+\repo{ref_head}
+
+\subsection{Cost: parameters, compute, memory}
+
+\begin{center}\small\input{generated/cost_llama.tex}\end{center}
+
+The assembly with these sizes has about 8.0 billion parameters, the ``8B'' of the name. That needs the separate
+output matrix: with tied weights it would be 7.5 billion. (That the released weights are untied is not stated in
+the paper.)
+
+\begin{center}\small\input{generated/variants_llama.tex}\end{center}
+
+\subsection{Why GQA here}
+
+\begin{paper}
+Llama 3 names it among its changes over Llama 2: GQA with 8 key/value heads, to improve inference speed and
+reduce the size of the key-value caches during decoding.\par
+Ainslie et al.\ (2023), on a T5-XXL: MHA scores 47.2 at 1.51\,ms per token, GQA with 8 groups 47.1 at 0.28\,ms,
+MQA 46.6 at 0.24\,ms. Eight groups keep nearly all the quality and nearly all the speed.
+\end{paper}
+
+\begin{why}[Why the middle point is a good one]
+Speed follows $H/H_{kv}$, the number of operations per number read from memory. Going from 1 (MHA) to 4 removes
+three quarters of the traffic. Going on to 32 (MQA) can save at most the remaining quarter, at the price of
+leaving a single key space: most of the gain is already there.
+\end{why}
+
+\proscons{
+  \item A quarter of MHA's cache at nearly MHA quality.
+  \item A dial: any $H_{kv}$ that divides $H$.
+  \item An MHA checkpoint can be converted to GQA (the subject of the GQA paper).
+}{
+  \item Cache still $8\times$ that of MQA at the same size.
+  \item One more hyperparameter.
+  \item A ``repeat'' step, which costs memory unless the kernel avoids materializing it.
+}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+Against & Better or worse, and why\\\midrule
+2017 (MHA) & cache $4\times$ smaller; slightly less expressive\\
+Gemma 2B (MQA) & more quality, especially for large models; cache proportionally larger\\
+DeepSeek-V2 (MLA) & simpler and has no extra up-projection cost; DeepSeek's ablation puts GQA below MLA and MHA\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{careful}[The real model against these blocks]
+Llama 3 also masks attention between different documents packed into one sequence; the blocks only have the
+causal mask. The inner size 14336 is set by hand with \code{intermediate_size} (the automatic rule would give
+$8C/3\approx10928$ for $C=4096$). The preallocated caches and fused kernels of real inference engines are not
+part of this repository.
+\end{careful}

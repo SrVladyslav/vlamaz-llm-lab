@@ -140,3 +140,17 @@ added as in MHA. \code{num_key_value_heads} is not used by this class.
   \item Up-projection costs compute unless the absorption trick is implemented.
   \item Needs the decoupled-RoPE workaround.
 }
+
+\subsection{Your implementation}
+The complete class, and the factory that chooses between the two attention classes.
+\repo{mla_init}
+\repo{mla_forward}
+\repo{mla_dims}
+\repo{att_classes}
+\repo{make_attention}
+\textbf{Reading it against the maths}
+\begin{itemize}
+\item \code{kv_a_proj_with_mqa} makes $c_{kv}$ and the shared rope key in one matrix.
+\item Only \code{c_kv} and \code{k_rope} are cached; \code{k} and \code{v} are rebuilt by \code{kv_b_proj} every step.
+\item \code{k_rope.expand(B, H, Tk, d_r)} hands the same rope key to all $H$ heads without copying it.
+\end{itemize}

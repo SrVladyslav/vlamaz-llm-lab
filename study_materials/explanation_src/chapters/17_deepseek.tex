@@ -1,0 +1,156 @@
+\section{Model 4: DeepSeek-V2 (MLA and MoE)}
+\label{sec:mds}
+
+DeepSeek-AI, 2024. Width 5120, 60 layers, 128 query heads of size 128. Keys and values are not stored per head:
+they are rebuilt from a shared compressed vector of 512 numbers (\textbf{MLA}, multi-head latent attention). All
+MLPs except the first layer's are mixtures of experts: 2 shared and 6 out of 160 routed, each of inner size 1536.
+236 billion parameters in total, 21 billion used per token.
+
+\subsection{The whole model on one page}
+\modeldiagram{deepseek}{The two ideas: a narrow bottleneck for the keys and values, and many small experts instead of one MLP.}
+
+\subsection{Step 1: words become vectors}
+
+\begin{panel}
+\genfig{deepseek_embed}
+\figcap{Positions come later, through a rotary part kept apart from the rest.}
+\end{panel}
+\repo{ref_embed}
+
+\subsection{Step 2: queries, and one compressed vector for keys and values}
+
+\begin{align*}
+  q&=\tilde xW_q^{\top} && \text{query heads of size }d+d_r\\
+  [\,c\,|\,\kv^{R}\,]&=\tilde xW_{kv\downarrow}^{\top} && 1\times(r+d_r)\\
+  [\,\kv^{C}\,|\,\vv^{C}]&=\mathrm{RMSNorm}(c)\,W_{kv\uparrow}^{\top} && \text{for all heads at once}
+\end{align*}
+\begin{panel}
+\fitfig{deepseek_qkv}
+\figcap{Top: queries. Middle: the only thing kept from each token. Bottom: keys and values of all four heads,
+computed again from $c$ when needed. Here $r=4$, $d_r=2$.}
+\end{panel}
+\repo{s_mla_q}
+\repo{s_mla_compress}
+\repo{s_mla_up}
+
+\begin{why}[Why compress keys and values]
+Every head's keys and values come from the same token vector, so they are highly redundant. Forcing them all
+through $r$ numbers means storing $r$ numbers instead of $2Hd$, while each head still gets \emph{its own} key and
+value through its own part of $W_{kv\uparrow}$. The price is that all of them together have rank at most $r$.
+\end{why}
+
+\textbf{Why the real model never needs to rebuild them.} For head $h$, the score between token $t$ and token $j$
+is
+\[
+  \qv_{t,h}^{\top}\kv_{j,h}=\qv_{t,h}^{\top}\big(W_{K,h}\,c_j\big)=\big(W_{K,h}^{\top}\qv_{t,h}\big)^{\top}c_j .
+\]
+$W_{K,h}$ can be folded into the query projection once, and scores taken directly against the cached $c_j$.
+Likewise $\sum_j\alpha_j W_{V,h}c_j=W_{V,h}\sum_j\alpha_j c_j$: average the $c_j$ first and fold $W_V$ into the
+output projection. The paper points this out; \code{LabMLAttention} does the plain version and recomputes.
+
+\subsection{Step 3: rotary positions, kept apart}
+
+\begin{panel}
+\fitfig{deepseek_rope}
+\figcap{Only the extra $d_r$ numbers of the query are rotated; so is the shared rope key.}
+\end{panel}
+\repo{s_mla_rope}
+
+\textbf{Why decoupled.} If RoPE rotated the compressed keys, the score would be
+$\qv^{\top}R_{t}^{\top}R_{j}W_K c_j=\qv^{\top}R_{j-t}W_Kc_j$. A matrix that depends on the positions now sits
+between $\qv$ and $W_K$, and matrices do not commute: $W_K$ cannot be folded away any more. So position gets its
+own small channel, $\qv^{R}\!\cdot\kv^{R}$, and the content part stays position-free. One shared $\kv^R$ (like MQA)
+costs only $d_r$ extra numbers per token.
+
+\subsection{Step 4: compare and blend}
+
+\[
+  A_h=\mathrm{softmax}\Big(\frac{[\,\qv^{C}_h\,|\,\qv^{R}_h]\,[\,\kv^{C}_h\,|\,\kv^{R}]^{\top}}{\sqrt{d+d_r}}+\text{mask}\Big),
+  \qquad O_h=A_hV_h .
+\]
+\begin{panel}
+\fitfig{deepseek_sharing}
+\figcap{MLA: each head has its own keys again, four different matrices, though only $c$ and $\kv^R$ were cached.}
+\end{panel}
+\repo{s_mla_attend}
+
+\subsection{Step 5: join the heads and add}
+
+\begin{panel}
+\fitfig{deepseek_output}
+\figcap{From here on, attention looks like any multi-head attention.}
+\end{panel}
+\repo{ref_pre}
+
+\subsection{Step 6: the mixture of experts}
+
+\begin{panel}
+\fitfig{deepseek_mlp}
+\figcap{The token ``bites'' picks two of four experts. Other tokens may pick others.}
+\end{panel}
+\repo{s_moe}
+
+DeepSeek-V2 computes something a little different from the code above:
+\[
+  y=\underbrace{x}_{\text{residual}}+\sum_{i=1}^{2}\mathrm{Shared}_i(u)+\sum_{j=1}^{160}g_j\,\mathrm{Routed}_j(u),
+  \qquad g_j=\begin{cases}s_j & j\in\mathrm{top}_6(s)\\0&\text{otherwise,}\end{cases}\qquad s=\mathrm{softmax}_j(u\cdot e_j).
+\]
+\textbf{Why shared experts.} Every token needs some common knowledge; without a shared part, many routed experts
+would each have to learn it. \textbf{Why many small experts.} With finer pieces, a token can compose its own
+combination, and each expert can specialize more; the DeepSeekMoE design reports better results than conventional
+MoE at the same size and compute.
+
+\subsection{Step 7: the next word}
+
+\begin{panel}
+\fitfig{deepseek_head}
+\figcap{A separate output matrix.}
+\end{panel}
+\repo{ref_head}
+
+\subsection{Cost: parameters, compute, memory}
+
+\begin{center}\small\input{generated/cost_deepseek.tex}\end{center}
+
+One routed or shared expert is $3\times5120\times1536\approx23.6$ million parameters, and a layer has 162 of them:
+about 226 of the 236 billion are experts, of which a token uses 8 per layer. The cache holds $r+d_r=576$ numbers
+per token and layer:
+
+\begin{center}\small\input{generated/variants_deepseek.tex}\end{center}
+
+\begin{paper}
+DeepSeek-V2 notes that its cache is like GQA with only 2.25 groups, while its quality is above MHA. In their
+ablation on MMLU: MHA 45.2, GQA 41.2, MQA 37.9, and MLA above MHA.
+\end{paper}
+
+\subsection{Why this design}
+
+\proscons{
+  \item Cache 57 times smaller than MHA of the same shape, without giving up per-head keys and values.
+  \item Huge capacity at a modest compute per token.
+  \item Better quality than MHA in the authors' ablation.
+}{
+  \item The most complex of the four: two extra ranks, a separate rope path, routing and balancing.
+  \item Rebuilding keys and values costs compute unless the folding trick is implemented.
+  \item All 236 billion parameters must be held, across many devices.
+  \item Routing is delicate to train (three balancing losses in the paper).
+}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+Against & Better or worse, and why\\\midrule
+2017 (MHA) & far smaller cache, more capacity per unit of compute; much harder to build\\
+Gemma 2B (MQA) & a comparable idea of sharing, but sharing a \emph{latent} instead of the keys themselves, so heads can still differ\\
+Llama 3 8B (GQA) & smaller cache at equal shape and higher quality in their tests; GQA is simpler and cheaper in compute\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{careful}[The real model against these blocks]
+\code{LabMLAttention} differs from the paper in four ways: the queries are not compressed (the paper goes
+$5120\to1536\to$ heads), keys and values are rebuilt instead of folded away, the head size is forced to $C/H$
+(40 for these sizes, not 128), and there are no extra scaling factors. \code{LabSparseMoE} has no shared experts,
+rescales the kept weights, routes without the device limit and uses one balancing loss instead of three. So this
+model can be imitated, not reproduced: its numbers in the table come from the paper's sizes.
+\end{careful}

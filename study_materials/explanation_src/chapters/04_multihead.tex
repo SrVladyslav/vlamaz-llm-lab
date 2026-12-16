@@ -95,3 +95,15 @@ token sees every token, as in an encoder.
   \item During generation, reading that cache from memory is the bottleneck (Section~\ref{sec:mqa}).
   \item Heads can end up redundant.
 }
+
+\subsection{Your implementation}
+The class that implements MHA, GQA and MQA. Every model walkthrough in the second half refers to these lines.
+\repo{mha_init}
+\repo{mha_forward}
+\textbf{Reading it against the maths}
+\begin{itemize}
+\item \code{view(B, T, H, hd).transpose(1, 2)} cuts the last dimension into heads: $(B,T,Hd)\to(B,H,T,d)$.
+\item \code{q_proj} outputs $H$ heads; \code{k_proj} and \code{v_proj} only $H_{kv}$.
+\item The order matters: rotate, then cache, then repeat. The cache therefore stores only $H_{kv}$ heads.
+\item \code{y.transpose(1, 2).reshape(B, T, -1)} glues the heads back before \code{o_proj}.
+\end{itemize}

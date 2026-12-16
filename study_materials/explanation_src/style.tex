@@ -74,7 +74,30 @@
   \par\smallskip\refstepcounter{fig}%
   {\footnotesize\color{muted}\textbf{Figure \thefig.} #1\par}}
 \newcommand{\genfig}[1]{\input{generated/#1.tex}}
-\newcommand{\fitfig}[1]{\resizebox{\linewidth}{!}{\input{generated/#1.tex}}}
+\newsavebox{\figbox}
+\newcommand{\fitfig}[1]{\sbox{\figbox}{\input{generated/#1.tex}}%
+  \ifdim\wd\figbox>\linewidth\resizebox{\linewidth}{!}{\usebox{\figbox}}\else\usebox{\figbox}\fi}
+
+% ---- code copied from src/ by code_listings.py ----
+\usepackage{listings}
+\usepackage{textcomp}
+\lstdefinestyle{repo}{language=Python,basicstyle=\ttfamily\footnotesize\color{white},
+  keywordstyle=\color{cS}\bfseries,morekeywords={None,True,False},stringstyle=\color{cV},
+  emph={self},emphstyle=\color{muted},showstringspaces=false,columns=fullflexible,
+  keepspaces=true,upquote=true,breaklines=true,breakindent=4em,
+  escapeinside={(*@}{@*)},aboveskip=0pt,belowskip=0pt}
+\newcommand{\srcln}[1]{\makebox[2.4em][r]{\color{muted!70}\scriptsize #1}\hspace{1.2em}}
+\tcbset{codeframe/.style={enhanced,breakable,listing only,listing options={style=repo},
+  colback=panelbg,coltext=white,boxrule=0pt,arc=2mm,left=1mm,right=1mm,top=0.5mm,bottom=1mm,
+  toptitle=1mm,bottomtitle=0.5mm,colbacktitle=panelbg!88!white,fonttitle=\footnotesize,
+  before skip=6pt,after skip=8pt}}
+\newtcblisting{repocode}[1]{codeframe,colframe=panelbg,coltitle=cQ,title={#1}}
+\newtcblisting{minecode}[1]{codeframe,colframe=cK,boxrule=1.2pt,coltitle=cK,title={#1}}
+\newcommand{\repo}[1]{\input{generated/code_#1.tex}}
+
+% a full-page architecture diagram: #1 model key, #2 caption
+\newcommand{\modeldiagram}[2]{\begin{panel}\resizebox{0.9\linewidth}{!}{\input{generated/#1_diagram.tex}}
+  \figcap{#2 Shapes are those of the real model.}\end{panel}}
 
 % ---- text boxes ----
 \newtcolorbox{why}[1][Why it works]{enhanced,breakable,colback=cQ!7,colframe=tQ,boxrule=0pt,

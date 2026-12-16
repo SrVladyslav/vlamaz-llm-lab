@@ -115,3 +115,14 @@ is GQA, and 0 means ``same as $H$'' (MHA). \code{kv_cache_dims_per_token()} retu
   \item Little benefit for training speed.
   \item MQA can be unstable to train (noted by Ainslie et al.).
 }
+
+\subsection{Your implementation}
+MHA, GQA and MQA differ only in these lines of \code{LabAttention}.
+\repo{mqa_init}
+\repo{mqa_rep}
+\repo{mqa_dims}
+\textbf{Reading it against the maths}
+\begin{itemize}
+\item \code{n_rep} is the number of query heads that share one K/V head.
+\item \code{repeat_interleave} along \code{dim=1} turns $[k_0,k_1]$ into $[k_0,k_0,k_1,k_1]$: neighbouring query heads form a group.
+\end{itemize}

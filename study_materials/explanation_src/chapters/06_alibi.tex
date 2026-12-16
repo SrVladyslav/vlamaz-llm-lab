@@ -84,3 +84,13 @@ by distance at all, while past tokens are.
   \item Slopes are chosen by hand (the paper found training them hurt extrapolation).
   \item Needs an explicit bias in the attention kernel.
 }
+
+\subsection{Your implementation}
+The two functions.
+\repo{alibi_slopes}
+\repo{alibi_bias}
+\textbf{Reading it against the maths}
+\begin{itemize}
+\item \code{pos[None, :] - pos[:, None]} is $j-i$; \code{clamp(max=0)} removes the future.
+\item \code{[:, None, None]} turns the $H$ slopes into one $T\times T$ matrix per head.
+\end{itemize}

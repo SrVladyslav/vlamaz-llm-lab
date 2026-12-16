@@ -151,3 +151,13 @@ broadcasting reuses that single angle for all of them, with no error. Positions 
   \item Limited extrapolation beyond the trained length.
   \item Does not combine with low-rank K/V compression without extra work (MLA).
 }
+
+\subsection{Your implementation}
+The complete rotary module.
+\repo{rope}
+\textbf{Reading it against the maths}
+\begin{itemize}
+\item \code{inv_freq} is $\theta^{-2i/d}$; \code{angles} is the outer product position $\times$ frequency.
+\item \code{torch.cat([angles, angles])} pairs dimension $i$ with dimension $i+d/2$.
+\item \code{x * cos + rotate_half(x) * sin} is the 2D rotation applied to all pairs at once.
+\end{itemize}
