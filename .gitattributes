@@ -1,3 +1,9 @@
 # Shell scripts need Unix line endings, even when checked out on Windows.
 *.sh text eol=lf
+
+# Exclude study materials from language statistics
 study_materials/** linguist-documentation=true
+study_materials/** linguist-detectable=false
+
+# Exclude LaTeX files
+*.tex linguist-detectable=false
