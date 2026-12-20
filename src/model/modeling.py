@@ -581,8 +581,6 @@ class LabForCausalLM(nn.Module):
     def generate(self, input_ids, max_new_tokens: int, **kwargs):
         """
         HF-style shortcut to src/infer/generation.py.
-
-        NOTE: generation.py is still a placeholder, so this does not work yet.
         """
         # Imported here, when it is needed, so that the model package does not
         # depend on the inference code at import time (no circular imports).

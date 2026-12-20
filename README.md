@@ -47,7 +47,7 @@ print(out.logits.shape, out.loss.item())     # (2, 16, 65), loss close to ln(65)
 │   │   ├── norm.py          # LayerNorm and RMSNorm
 │   │   └── positional.py    # positional encodings
 │   └── infer/
-│       └── generation.py    # text generation (placeholder)
+│       └── generation.py    # text generation (greedy or sampling, KV cache)
 ├── tests/
 │   ├── conftest.py          # small model config and fixed seed for the tests
 │   ├── test_attention.py
@@ -115,8 +115,7 @@ print(out.logits.shape, out.loss.item())     # (2, 16, 65), loss close to ln(65)
 - Parameter, KV cache and FLOP counts
 - An AdamW optimizer
 - `save_pretrained` and `from_pretrained` (`config.json` + `model.safetensors`)
-
-Text generation is not implemented yet, so `generate` does not work.
+- Text generation with greedy or sampled decoding (temperature, top-k) and an optional KV cache
 
 ## Study notes
 
