@@ -1,10 +1,11 @@
 \section{From blocks to a model}
 \label{sec:assembly}
 
-The rest of this document puts the blocks together. Your repository has the blocks but no layer or model class
-yet, so the assembly used here is a short file written for this document,
-\texttt{study\_materials/explanation\_src/reference\_model.py}. Listings from it have a yellow frame; listings
-from \texttt{src/} do not.
+The rest of this document puts the blocks together. \texttt{decoder\_layer.py} joins attention, MLP, two norms
+and the two residual connections into one layer, \code{LabDecoderLayer}. \texttt{modeling.py} stacks the layers
+(\code{LabModel}), adds the output head and wraps everything in \code{LabForCausalLM}, which also computes the
+loss, counts parameters and FLOPs, builds the optimizer and saves the weights. Every listing below is copied from
+those two files.
 
 \subsection{The whole path of a token}
 
@@ -93,12 +94,59 @@ MoE models:
   \mathcal L=-\frac1{T}\sum_{t=1}^{T}\log p_t[\text{token}_{t+1}]\;+\;\lambda\sum_{\text{layers}}\mathrm{aux}.
 \]
 When generating, the model predicts one token, appends it, and repeats. The KV cache makes each step process only
-the new token: \code{offset} tells the position, and each layer keeps its own keys and values.
+the new token: \code{LabModel} reads the position from \code{cache.seq_len}, and each layer keeps its own keys
+and values.
 
-\subsection{The assembly used here}
-\repo{ref_layer}
-\repo{ref_model}
-\repo{ref_loss}
+\subsection{The layer and the model in your code}
+\repo{layer}
+\repo{lab_model}
+\repo{lm_class}
+\repo{lm_forward}
+
+\subsection{What \code{LabForCausalLM} adds}
+
+\textbf{Starting weights.} Every linear and embedding matrix starts as $\mathcal N(0,\,0.02^2)$: small enough that
+the first predictions are close to uniform. But the layers \emph{write} into the residual stream, and after $L$
+layers it is a sum of $2L$ terms (one attention and one MLP per layer):
+\[
+  x_L = x_0+\mathrm{attn}_1+\mathrm{mlp}_1+\dots+\mathrm{attn}_L+\mathrm{mlp}_L,\qquad
+  \mathrm{Var}(x_L)\approx\sigma^2\,(1+2L)
+\]
+if the terms are roughly independent, each of variance $\sigma^2$. The variance grows with depth. The two
+projections that write into the stream, \code{o_proj} and \code{down_proj}, are therefore drawn with a standard
+deviation of $0.02/\sqrt{2L}$ instead: each term then has variance $\sigma^2/2L$ and the sum stays at $2\sigma^2$
+for any depth.
+\begin{panel}
+\genfig{tr_init}
+\figcap{The arithmetic of the rescaling (assuming independent terms). The script behind this document builds models
+with 2, 4 and 12 layers and checks that the measured standard deviation of these weights is $0.02/\sqrt{2L}$.}
+\end{panel}
+\repo{lm_init_scale}
+\begin{paper}
+GPT-2 (Radford et al., 2019) scales the weights of the residual layers by $1/\sqrt N$ at initialization, with $N$
+the number of residual layers. Here $N=2L$ because each layer has two.
+\end{paper}
+
+\textbf{Weight tying.} The embedding table $E\in\mathbb R^{V\times C}$ and the output matrix have the same shape.
+With \code{tie_word_embeddings=True} the assignment below makes both attributes point to \emph{one} tensor, so
+it exists once and receives the sum of the gradients of its two uses. For Gemma 2B this saves
+$256\,128\times2048=524\,550\,144$ parameters. \code{num_parameters()} counts a shared tensor once.
+\repo{lm_tie}
+
+\textbf{Looped layers.} With \code{num_loops}$=n$ the same $L$ layers are applied $n$ times: depth $nL$, but the
+parameters of $L$ layers (Universal Transformer, Dehghani et al., 2018). The price is $n$ times the compute and
+the cache: the weights are shared, but the input of each pass differs, so each (loop, layer) pair gets its own
+cache slot, \code{loop * L + i}. The \code{deepseek} preset (2 layers, 2 loops) caches
+$48\cdot2\cdot2\cdot2=\presetMlaKv$ bytes per token: 48 numbers of MLA per layer, 4 passes, 2 bytes each.
+\repo{lm_loops}
+
+\textbf{The loss.} Shifting the labels by one position, cross-entropy in FP32, and the MoE balancing term only
+while training. It is explained step by step in Section~\ref{sec:training}.
+\repo{lm_loss}
+
+\textbf{Saving.} \code{save_pretrained} writes \texttt{config.json} and \texttt{model.safetensors}, the layout of
+Hugging Face. A safetensors file holds only tensors and their names, whereas \code{torch.save} uses pickle, and
+loading an untrusted pickle can run arbitrary code. Tied weights are stored once.
 
 \subsection{The four models}
 

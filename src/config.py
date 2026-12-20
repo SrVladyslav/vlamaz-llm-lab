@@ -11,6 +11,7 @@ This way yo can do ablations without duplicating YAMLs.
 """
 
 from __future__ import annotations
+
 import ast
 import json
 from dataclasses import asdict, dataclass, field, fields
@@ -68,12 +69,12 @@ class ModelConfig:
         if self.num_key_value_heads == 0:
             self.num_key_value_heads = self.num_attention_heads
 
-        assert (
-            self.hidden_size % self.num_attention_heads == 0
-        ), "hidden_size must be divisible with num_attention_heads"
-        assert (
-            self.num_attention_heads % self.num_key_value_heads == 0
-        ), "num_attention_heads must be multiple of num_key_value_heads"
+        assert self.hidden_size % self.num_attention_heads == 0, (
+            "hidden_size must be divisible with num_attention_heads"
+        )
+        assert self.num_attention_heads % self.num_key_value_heads == 0, (
+            "num_attention_heads must be multiple of num_key_value_heads"
+        )
 
     @property
     def head_dim(self) -> int:

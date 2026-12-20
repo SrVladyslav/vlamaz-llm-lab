@@ -1,0 +1,6 @@
+\begin{tabular}{lllllllrr}\toprule Preset & attention & positions & norm & MLP & activation & loops & params, no embeddings & KV bytes/token\\\midrule
+\code{gpt2} (4 layers) & GQA (4/2) & learned & LayerNorm & dense & GELU (tanh) & 1 & 727\,296 & 1\,024\\
+\code{llama} (4 layers) & GQA (4/2) & rope & RMSNorm & gated & SiLU & 1 & 726\,144 & 1\,024\\
+\code{bloom} (4 layers) & GQA (4/2) & alibi & LayerNorm & dense & GELU & 1 & 723\,200 & 1\,024\\
+\code{deepseek} (2$\times$2 layers) & MLA & rope & RMSNorm & gated & SiLU & 2 & 375\,488 & 384\\
+\bottomrule\end{tabular}

@@ -27,7 +27,7 @@ from model import LabForCausalLM
 from utils import hardware_info, pick_device, pick_dtype, set_seed
 
 
-def lt_at(it: int, tc) -> float:
+def lr_at(it: int, tc) -> float:
     """
     Learning rate at optimizer step `it`: linear warmup, then cosine decay
     down to `min_lr`.
@@ -162,8 +162,9 @@ def main():
     # (Kaplan et al., 2020, arXiv:2001.08361) use the NON-embedding count,
     # because the embedding lookup does no matmul work and it can dominate the
     # parameters of a small model with a big vocabulary.
-    n_params, n_ne = model.num_parameters(), model.num_parameters(
-        exclude_embeddings=True
+    n_params, n_ne = (
+        model.num_parameters(),
+        model.num_parameters(exclude_embeddings=True),
     )
     print(
         f"params: {n_params / 1e6:.2f}M total, {n_ne / 1e6:.2f}M sin embeddings | device={device} dtype={dtype}"
@@ -183,7 +184,7 @@ def main():
     # ---- logging ----
     run_dir = Path(tc.out_dir) / tc.run_name
     run_dir.mkdir(parents=True, exist_ok=True)
-    log = open(run_dir / "log.jsonl", "w")
+    log = open(run_dir / "log.jsonl", "w")  # noqa: SIM115  (closed after the loop)
     wandb = None
     if tc.wandb_project:  # optional: pip install wandb
         import wandb
@@ -284,6 +285,8 @@ def main():
             print(
                 f"iter {it:5d} | loss {loss.item():.4f} | {tokens_per_step / dt:,.0f} tok/s | lr {lr_at(it, tc):.2e}"
             )
+
+    log.close()
 
     # ---- final summary ----
     timed_steps = max(tc.max_iters - 1, 0)  # step 0 is not timed

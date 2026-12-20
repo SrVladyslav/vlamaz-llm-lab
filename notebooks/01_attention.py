@@ -37,7 +37,7 @@ fig.add_trace(
     go.Heatmap(
         z=w.float().numpy(),
         colorscale="Viridis",
-        colorbar=dict(x=0.43, title="weight"),
+        colorbar={"x": 0.43, "title": "weight"},
     ),
     row=1,
     col=1,
@@ -46,7 +46,7 @@ fig.add_trace(
     go.Heatmap(
         z=alibi_bias(8, T)[0].float().numpy(),
         colorscale="Magma",
-        colorbar=dict(x=1.0, title="bias"),
+        colorbar={"x": 1.0, "title": "bias"},
     ),
     row=1,
     col=2,
@@ -63,10 +63,10 @@ fig.show()
 
 # %%
 variants = {
-    "MHA": dict(),
-    "GQA (2 kv)": dict(num_key_value_heads=2),
-    "MQA (1 kv)": dict(num_key_value_heads=1),
-    "MLA": dict(attn_type="mla", position_embedding_type="rope"),
+    "MHA": {},
+    "GQA (2 kv)": {"num_key_value_heads": 2},
+    "MQA (1 kv)": {"num_key_value_heads": 1},
+    "MLA": {"attn_type": "mla", "position_embedding_type": "rope"},
 }
 sizes = {}
 for name, kw in variants.items():

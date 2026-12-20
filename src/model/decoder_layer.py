@@ -23,7 +23,7 @@ careful warmup (Xiong et al., 2020, arXiv:2002.04745).
 
 from __future__ import annotations
 
-import torch.nn as nn
+from torch import nn
 
 from ..config import ModelConfig
 from .attention import make_attention

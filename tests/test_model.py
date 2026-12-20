@@ -15,10 +15,10 @@ from src.config import Config, ModelConfig, apply_overrides, load_config
 from src.model import LabForCausalLM
 
 ATTNS = {
-    "mha": dict(attn_type="mha"),
-    "gqa": dict(attn_type="mha", num_key_value_heads=2),
-    "mqa": dict(attn_type="mha", num_key_value_heads=1),
-    "mla": dict(attn_type="mla"),
+    "mha": {"attn_type": "mha"},
+    "gqa": {"attn_type": "mha", "num_key_value_heads": 2},
+    "mqa": {"attn_type": "mha", "num_key_value_heads": 1},
+    "mla": {"attn_type": "mla"},
 }
 POS = ["learned", "sinusoidal", "rope", "alibi", "none"]
 VOCAB = 50
@@ -73,16 +73,28 @@ def test_initial_loss_is_uniform(attn, mlp):
 
 
 PRESETS = {
-    "gpt2": dict(
-        attn="mha", pos="learned", norm="layernorm", mlp="mlp", attention_bias=True
-    ),
-    "llama": dict(
-        attn="gqa", pos="rope", norm="rmsnorm", mlp="gated", hidden_act="silu"
-    ),
-    "deepseek": dict(
-        attn="mla", pos="rope", norm="rmsnorm", mlp="moe", hidden_act="silu"
-    ),
-    "bloom": dict(attn="mha", pos="alibi", norm="layernorm", mlp="mlp"),
+    "gpt2": {
+        "attn": "mha",
+        "pos": "learned",
+        "norm": "layernorm",
+        "mlp": "mlp",
+        "attention_bias": True,
+    },
+    "llama": {
+        "attn": "gqa",
+        "pos": "rope",
+        "norm": "rmsnorm",
+        "mlp": "gated",
+        "hidden_act": "silu",
+    },
+    "deepseek": {
+        "attn": "mla",
+        "pos": "rope",
+        "norm": "rmsnorm",
+        "mlp": "moe",
+        "hidden_act": "silu",
+    },
+    "bloom": {"attn": "mha", "pos": "alibi", "norm": "layernorm", "mlp": "mlp"},
 }
 
 

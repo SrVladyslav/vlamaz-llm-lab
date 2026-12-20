@@ -1,0 +1,234 @@
+\section{Training: from text to a trained model}
+\label{sec:training}
+
+A model with random weights predicts every word with about the same probability. Training changes the weights, a
+little at a time, so that the probability given to the \emph{true} next word goes up. Four files do this:
+\texttt{data.py} (what to learn from), \texttt{evaluate.py} (how to measure it), \texttt{modeling.py} (the
+loss and the optimizer), and \texttt{train.py} (the loop that ties them together).
+
+\begin{careful}[State of the code]
+The pieces below are written and each one is checked by the script behind this document, but the entry points are
+not wired together yet. \texttt{train.py} and \texttt{bench.py} import their neighbours as top-level modules,
+\texttt{utils.py} defines \code{set_sedd} where they import \code{set_seed}, and both read \code{tc.eval_seed},
+a field \code{TrainConfig} does not have. Nothing in this document depends on that: the numbers come from calling
+the classes and functions directly.
+\end{careful}
+
+\subsection{Step 1: windows of text}
+
+Text is turned into token ids once, and saved as one long array of 16-bit integers
+(\code{train.bin}, \code{val.bin}), plus \code{meta.json} with the vocabulary size and the average number of
+bytes per token. Two tokenizers exist: one id per character (65 for Tiny Shakespeare) and the GPT-2 byte-pair
+vocabulary of 50\,257 tokens (TinyStories). 16 bits are enough for both, since they hold up to 65\,535.
+
+A training example is not a sentence. \code{get_batch} draws random start positions and cuts
+\code{max_position_embeddings} consecutive tokens at each one:
+\begin{panel}
+\genfig{tr_windows}
+\figcap{Three windows of 5 tokens, starting at positions \winStarts{} of a 20-token stream. The batch is a matrix
+with one window per row. The drawing is made by calling the real \code{TokenData.get_batch}.}
+\end{panel}
+\repo{get_batch}
+
+\textbf{Why random windows.} Every step sees different text, with no epoch bookkeeping, and the windows may start
+in the middle of a sentence: the model learns to continue from any point. The file is opened with
+\code{np.memmap}, so the operating system loads only the pages that are read, and it is reopened at every call,
+which avoids a known memory leak of long-lived memmaps.
+
+\textbf{The validation set is different.} The training windows are random on purpose; the validation windows are
+not. \code{fixed_val_batches} draws them once from a seed, so every evaluation of every run that uses the same seed
+sees exactly the same tokens. A change in \code{val_loss} then comes from the model, not from
+an easier sample.
+\repo{fixed_val}
+
+\subsection{Step 2: the shift and the loss}
+
+The model is never told a ``label'' for a window. The labels \emph{are} the window, moved by one position: the
+vector at position $t$ must predict token $t+1$. Because the attention is causal, position $t$ cannot see token
+$t+1$, so one forward pass of $T$ tokens gives $T-1$ training examples at once.
+\begin{panel}
+\genfig{tr_shift}
+\figcap{An untrained model (the repository's own initialization, vocabulary of \lossVocab) gives each word about
+$1/\lossVocab$, so each $-\ln p$ is close to $\ln \lossVocab=\lossLnV$.}
+\end{panel}
+
+Step by step, for one window $w_0\dots w_{T-1}$:
+\begin{align*}
+  z_t &= \text{logits at position } t &&(V \text{ numbers})\\
+  p_t &= \mathrm{softmax}(z_t) &&\text{probabilities of the next word}\\
+  \ell_t &= -\ln p_t[w_{t+1}] &&\text{surprise at the true word, } t=0\dots T-2\\
+  \mathcal L &= \tfrac1{T-1}\textstyle\sum_t \ell_t &&\text{the loss: the mean surprise}
+\end{align*}
+Giving the true word probability 1 costs $0$; probability $\tfrac1V$ costs $\ln V$; probability near 0 costs a
+great deal. This is why a fresh model should start near $\ln V$: for $V=65$ that is \lossLnSixtyFive, and the
+repository's default initialization gives \lossInit{} (a little above, because the logits are never exactly equal).
+A very different first loss points to a bug, which makes it the cheapest test there is.
+\repo{lm_loss}
+Targets equal to $-100$ are skipped (padding), the logits are converted to FP32 before the softmax, and with MoE
+the balancing term is added \emph{only in training}, so the validation loss stays comparable between dense and
+MoE models.
+
+\subsection{Step 3: three ways to say the same number}
+
+\code{evaluate_loss} returns the loss in three units:
+\[
+  \texttt{val\_loss}=\mathcal L\ \ (\text{nats per token}),\qquad
+  \texttt{val\_ppl}=e^{\mathcal L},\qquad
+  \texttt{val\_bpb}=\frac{\mathcal L}{\ln 2\cdot b}\ \ (\text{bits per byte}),
+\]
+with $b$ the average number of bytes per token from \code{meta.json}. The \emph{perplexity} is the number of
+equally likely words the model is hesitating between; $\mathcal L=\ln V$ gives $e^{\mathcal L}=V$. Dividing by
+$\ln2$ turns nats into bits, and dividing by $b$ turns ``per token'' into ``per byte'':
+\begin{center}\small\input{generated/tr_loss_units.tex}\end{center}
+The same model and the same loss give two different bits per byte, because a subword token carries more text than
+a character. \code{val_loss} is only comparable between runs with the \emph{same} tokenizer; \code{val_bpb} is
+comparable across tokenizers.
+\repo{eval_loss}
+
+\subsection{Step 4: the optimizer}
+
+The gradient says in which direction each weight should move. \textbf{Adam} (Kingma \& Ba, 2014) keeps a running
+mean $m$ of the gradient and of its square $v$, and moves each weight by $m/\sqrt v$, so that every weight
+takes steps of a similar size regardless of the scale of its gradient. \textbf{AdamW} (Loshchilov \& Hutter, 2017)
+shrinks the weights \emph{separately}, instead of adding the shrinking to the gradient:
+\[
+  \theta\ \leftarrow\ \theta\;-\;\mathrm{lr}\cdot\underbrace{\frac{\hat m}{\sqrt{\hat v}+\epsilon}}_{\text{Adam step}}\;-\;\mathrm{lr}\cdot\lambda\,\theta .
+\]
+With plain L2 regularization the decay would pass through $\sqrt v$ and be rescaled differently for each weight.
+Here $\lambda=0.1$, $\beta_1=0.9$, $\beta_2=0.95$ (the \code{TrainConfig} defaults).
+
+\textbf{Which tensors are shrunk?} Only those with two or more dimensions. A norm gain starts at 1 and is meant to
+stay near that scale; pulling it towards 0 would hurt, and these tensors are too few to overfit.
+\begin{center}\small\input{generated/tr_groups.tex}\end{center}
+The table is measured on the \code{llama} preset: nearly everything is a matrix.
+\repo{optimizer}
+
+\subsection{Step 5: the learning rate}
+
+Why not a constant learning rate? At the start the weights are random and Adam's averages $m$ and $v$ rest on
+very few samples, so a large step can throw the model somewhere it never recovers from: the rate \emph{warms up}
+from nearly zero. At the end a large rate keeps bouncing around the bottom of the valley: it \emph{decays}, along
+half a cosine, towards a floor of $10\%$ of the peak. With $W$ warm-up steps and $M$ in total:
+\begin{align*}
+  \mathrm{it}<W:\quad & \mathrm{lr}(\mathrm{it})=\mathrm{lr}_{\max}\,\frac{\mathrm{it}+1}{W}\\
+  \mathrm{it}\ge W:\quad & u=\frac{\mathrm{it}-W}{M-W}\in[0,1],\qquad
+    \mathrm{lr}(\mathrm{it})=\mathrm{lr}_{\min}+\tfrac12\big(1+\cos\pi u\big)\,(\mathrm{lr}_{\max}-\mathrm{lr}_{\min})
+\end{align*}
+\begin{panel}
+\genfig{tr_lr}
+\figcap{The schedule of the TinyStories experiment: $\mathrm{lr}_{\max}=\lrPeak$, $\mathrm{lr}_{\min}=\lrFloor$,
+$W=\lrWarm$, $M=\lrMax$. The curve is drawn by calling the \code{lr_at} of \texttt{train.py}.}
+\end{panel}
+Three points, worked by hand and matched by the code:
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule step & calculation & learning rate\\\midrule
+$0$ & $\lrPeak\cdot(0+1)/\lrWarm$ & $\lrZero$\\
+$\lrWarm-1$ & $\lrPeak\cdot\lrWarm/\lrWarm$ & $\lrEndWarm$\\
+$\lrMidStep$ & $u=\tfrac12$: $\cos\frac\pi2=0$, so $\lrFloor+\tfrac12(\lrPeak-\lrFloor)$ & $\lrMid$\\
+$\lrMax$ & $u=1$: $\cos\pi=-1$, so $\lrFloor+0$ & $\lrLast$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The cosine has zero slope at both ends, so the rate leaves the peak gently and lands softly on the floor; a straight
+line would have a corner at each end.
+\repo{lr_at}
+\begin{paper}
+Linear warm-up: Goyal et al.\ (2017). Cosine decay: Loshchilov \& Hutter (2016), without the restarts. Warm-up plus
+cosine to a floor of about $10\%$ of the peak is the recipe of GPT-3, Chinchilla and Llama, and the shape of
+nanoGPT's \code{get_lr}, which this one follows.
+\end{paper}
+
+\subsection{Step 6: one optimizer step}
+
+\begin{panel}
+\genfig{tr_accum}
+\figcap{Gradient accumulation with the TinyStories settings: two micro-batches of \accumBatch{} windows, one update.}
+\end{panel}
+
+\textbf{Gradient accumulation.} The memory of the GPU limits how many windows fit in one forward pass. The loop
+runs \code{grad_accum} small micro-batches and only then calls \code{opt.step()}. \code{.backward()} \emph{adds}
+to the stored gradients, and dividing each loss by \code{grad_accum} makes the sum equal to the gradient of the
+\emph{mean} loss of the whole batch. This is not an approximation: the script behind this document computes the
+gradient of 8 windows at once and in two halves, and the largest difference between the two, over every weight, is
+\accumDiff. One step then consumes \accumBatch$\times$\accumSteps$\times$\accumCtx$=$\accumTokens{} tokens, and the whole run
+\accumTotal{}.
+
+\textbf{Gradient clipping.} If the norm of all gradients together exceeds \code{grad_clip}$=1$, every gradient is
+multiplied by $\texttt{grad\_clip}/\lVert g\rVert$: the direction is kept and only the length shrinks. One odd batch
+cannot throw the weights far away (Pascanu et al., 2013).
+
+\textbf{Mixed precision.} Inside \code{autocast} the matrix products run in bfloat16, which is fast and halves the
+memory of the activations, while the weights and the optimizer state stay in FP32, so that small updates are not
+lost to rounding (Micikevicius et al., 2017). bfloat16 has the range of FP32, so no loss scaling is needed.
+\repo{train_step}
+\repo{autocast}
+
+\begin{careful}[A GPU without bfloat16]
+\code{pick_dtype} falls back to float16 on a CUDA GPU that lacks bfloat16. float16 has a much smaller range and
+normally needs a loss scaler; \texttt{train.py} has none. It is not a problem on an RTX 3060, which supports
+bfloat16.
+\end{careful}
+
+\textbf{What is saved.} At every evaluation the model is saved \emph{only if} the validation loss is the best so
+far, so the file kept is the best checkpoint and not the last: late in a long run the model can start to overfit.
+Step 0 is left out of the timing (it includes warm-up and, with \code{torch.compile}, compilation), and the
+\emph{training} loss printed on screen is that of the last micro-batch only, a noisy estimate.
+
+\subsection{Step 7: how much compute was that?}
+
+The matrix products with weights cost, per token, $2N$ operations forward (one multiply and one add per weight)
+and twice that backward: $6N$. Attention also multiplies activations with each other, which has no weights:
+$12\,L\,C\,T$ for $L$ layers, width $C$ and context $T$ (PaLM, appendix B):
+\[
+  \text{FLOPs per token}\;=\;6N\;+\;12\,L\,C\,T .
+\]
+For the TinyStories configuration ($L=\tsLayers$, $C=\tsHidden$, $T=\tsCtx$) the code counts $N=\tsNUsed$
+parameters outside the embedding table:
+\[
+  6\cdot\tsNUsed=\tsWeightsFlops,\qquad 12\cdot\tsLayers\cdot\tsHidden\cdot\tsCtx=\tsAttnFlops,\qquad
+  \text{total}=\tsFlops\ \text{per token.}
+\]
+Multiplying by the tokens of the run gives \tsTotalFlops{} floating-point operations. The 6\,GB RTX 3060 of the
+experiment file has a peak of about \tsPeak{} TFLOP/s, so even at 100\% of it the run cannot take less than
+\tsMinSeconds{} seconds. The \textbf{MFU} (model FLOPs utilization) is the fraction of the peak actually used:
+\[
+  \mathrm{MFU}=\frac{\text{FLOPs per token}\times\text{tokens per second}}{\text{peak FLOP/s}}
+\]
+so reaching 30\% would need about \tsTokThirty{} tokens per second, and the run would then last about
+\tsSecondsThirty{} seconds. A low MFU means the GPU is waiting for data,
+for small batches, or for memory.
+\repo{flops}
+
+\begin{careful}[The estimate leaves out the output head]
+\code{flops_per_token} subtracts the embedding table from $N$. With tied weights that table is also the output
+head, so the head's multiplication is dropped, and it does happen: it costs $6\,V\,C$ per token. For this
+configuration that is \tsHeadFlops, more than the \tsFlops{} counted. The real compute is therefore about
+\tsFlopsWithHead{} per token, and the MFU printed by \texttt{train.py} is too low by the same factor
+(\tsHeadRatio$\times$). For a model with a large vocabulary and few layers this term cannot be ignored.
+\end{careful}
+
+\subsection{The recipe, in one place}
+
+\begin{center}\small
+\begin{tabular}{ll}
+\toprule Choice & Value\\\midrule
+optimizer & AdamW, $\beta=(0.9,\,0.95)$, weight decay 0.1 on matrices only\\
+schedule & linear warm-up, half-cosine to $\mathrm{lr}_{\max}/10$\\
+clipping & global norm 1.0\\
+precision & bfloat16 matmuls, FP32 weights and optimizer\\
+batch & \code{batch_size} $\times$ \code{grad_accum} windows of the context length\\
+evaluation & fixed validation windows every \code{eval_interval} steps, best checkpoint kept\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\proscons{
+  \item The same recipe as the large models, so conclusions transfer more easily.
+  \item Everything is a field of \code{TrainConfig}: an ablation is one \code{--set} away.
+  \item Fixed validation windows make runs directly comparable.
+}{
+  \item One GPU, no data parallelism, no checkpoint to resume from.
+  \item Random windows can start mid-sentence and cross story boundaries.
+  \item The FLOP count ignores the output head (above), so MFU is an underestimate.
+}

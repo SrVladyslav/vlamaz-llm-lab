@@ -260,7 +260,9 @@ from src.model.mlp import make_mlp
 
 moe = make_mlp(ModelConfig(mlp_type="moe", num_experts_per_tok=1))
 moe(torch.randn(2, 5, 128)).pow(2).sum().backward()
-assert moe.gate.weight.grad.abs().max() < 1e-4        # rounding noise; with k = 2 it is of order 1
+assert (
+    moe.gate.weight.grad.abs().max() < 1e-4
+)  # rounding noise; with k = 2 it is of order 1
 ```
 
 The fix is to skip the renormalisation when `k = 1`, so the output is `p · expert(x)`, as in the Switch
@@ -298,8 +300,8 @@ import torch
 import torch.nn.functional as F
 
 probs = torch.tensor([[0.55, 0.45], [0.55, 0.45], [0.05, 0.95]])
-load = F.one_hot(probs.argmax(-1), 2).float().mean(0)          # [2/3, 1/3]
-aux = 2 * (load * probs.mean(0)).sum()                         # P = [0.38, 0.62]
+load = F.one_hot(probs.argmax(-1), 2).float().mean(0)  # [2/3, 1/3]
+aux = 2 * (load * probs.mean(0)).sum()  # P = [0.38, 0.62]
 assert 0.92 < aux < 0.93
 ```
 

@@ -81,8 +81,8 @@ practice they barely do: a few dozen tokens beyond the training length.
 \begin{incode}
 \code{make_absolute_pos(cfg)} in \texttt{positional.py} returns the module for \code{"learned"} or
 \code{"sinusoidal"}, and \code{None} for \code{"rope"}, \code{"alibi"} and \code{"none"}. The sinusoidal table is
-a \emph{buffer}: it moves with the model to the GPU but is never trained. Nothing adds these vectors to tokens
-yet, because the repository has no model class yet (Section~\ref{sec:assembly} shows one assembled for this document).
+a \emph{buffer}: it moves with the model to the GPU but is never trained. \code{LabModel.forward} adds them to the token
+vectors, once, before the first layer (Section~\ref{sec:assembly}).
 \end{incode}
 
 \proscons{

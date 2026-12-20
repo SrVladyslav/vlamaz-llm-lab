@@ -43,8 +43,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 from ..config import ModelConfig
 from .cache import KVCache
@@ -153,7 +153,7 @@ class LabModel(nn.Module):
             ValueError: If the cached plus the new tokens exceed
                 cfg.max_position_embeddings.
         """
-        B, T = input_ids.shape
+        _B, T = input_ids.shape
 
         # Absolute position of the first token of input_ids. During generation
         # with a cache only the NEW tokens are passed in, so their positions
@@ -225,9 +225,9 @@ class LabForCausalLM(nn.Module):
 
         # vocab_size = 0 is the config default, meaning "take it from the
         # meta.json of the dataset". It must be resolved before this point.
-        assert (
-            cfg.vocab_size > 0
-        ), "Not defined vocab_size (It reads from meta.json of the dataset)"
+        assert cfg.vocab_size > 0, (
+            "Not defined vocab_size (It reads from meta.json of the dataset)"
+        )
 
         self.config = cfg  # Same attribute name as in HuggingFace
         self.model = LabModel(cfg)

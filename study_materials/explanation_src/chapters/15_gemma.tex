@@ -14,7 +14,7 @@ pre-norm, GeGLU, and the embedding table shared with the output head.
 \genfig{gemma_embed}
 \figcap{With rotary embeddings nothing is added at the bottom; order is introduced inside each attention.}
 \end{panel}
-\repo{ref_embed}
+\repo{lm_embed}
 
 \subsection{Step 2: eight questions, one set of answers}
 
@@ -71,7 +71,7 @@ The repetition exists only while computing the scores.
 \figcap{Pre-norm: the sum goes on as it is, without a normalization on the residual path.}
 \end{panel}
 \repo{s_out}
-\repo{ref_pre}
+\repo{layer_pre}
 
 Here $O_1,\dots,O_4$ are all blends of the \emph{same} value rows; they differ only in the mixing weights. $W_o$
 then combines them.
@@ -97,7 +97,7 @@ This is far wider than the $8C/3$ rule: the model spends its parameters in the M
 \fitfig{gemma_head}
 \figcap{The head reuses the embedding table (weight tying).}
 \end{panel}
-\repo{ref_head}
+\repo{lm_head}
 
 \subsection{Cost: parameters, compute, memory}
 
@@ -146,7 +146,7 @@ DeepSeek-V2 (MLA) & much simpler; MLA's heads keep their own keys and values fro
 \end{center}
 
 \begin{careful}[The real model against these blocks]
-The released Gemma code also multiplies the embeddings by $\sqrt{C}$ (not mentioned in the paper), and
-\code{reference_model.py} does not do that for RoPE models. Gemma \textbf{7B} cannot be built with these blocks:
+The released Gemma code also multiplies the embeddings by $\sqrt{C}$ (not mentioned in the paper); \code{LabModel}
+does not, so this walkthrough uses the raw embeddings. Gemma \textbf{7B} cannot be built with these blocks:
 it has 16 heads of size 256 with width 3072, and \code{ModelConfig} fixes the head size at $C/H$.
 \end{careful}

@@ -27,7 +27,9 @@ def check_fits(v: float, digits: int, cw: float, font: str, title: str) -> None:
     width = sum({"-": 0.22, ".": 0.08}.get(c, 0.15) for c in text)
     width *= {r"\tiny": 0.76, r"\footnotesize": 1.12}.get(font, 1.0)
     if width > cw:
-        raise ValueError(f"{text} needs {width:.2f} cm but the cell is {cw:.2f} cm ({title})")
+        raise ValueError(
+            f"{text} needs {width:.2f} cm but the cell is {cw:.2f} cm ({title})"
+        )
 
 
 def matrix(
@@ -113,7 +115,9 @@ def op(x: float, y: float, symbol: str) -> str:
     return rf"\node[font=\Large,text=white] at ({x:.3f},{y:.3f}) {{{symbol}}};"
 
 
-def note(x: float, y: float, text: str, anchor: str = "center", color: str = "white") -> str:
+def note(
+    x: float, y: float, text: str, anchor: str = "center", color: str = "white"
+) -> str:
     return rf"\node[anchor={anchor},font=\footnotesize,text={color}] at ({x:.3f},{y:.3f}) {{{text}}};"
 
 

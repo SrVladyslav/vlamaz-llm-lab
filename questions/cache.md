@@ -55,9 +55,9 @@ import torch
 from src.model.cache import KVCache, cache_append
 
 cache = KVCache()
-for t_new in (3, 1):                                # a prompt of 3 tokens, then 1 new token
+for t_new in (3, 1):  # a prompt of 3 tokens, then 1 new token
     for name in ("k", "v"):
-        new = torch.randn(1, 4, t_new, 32)          # (B, H, T_new, d)
+        new = torch.randn(1, 4, t_new, 32)  # (B, H, T_new, d)
         full = cache_append(cache.layer(0), name, new, dim=-2)
     print(full.shape, cache.num_bytes())
 ```
@@ -120,7 +120,9 @@ position as the first key. That is false as soon as something is cached.
 - **Several new tokens**: build the mask with the diagonal moved by `T_past`:
 
 ```python
-mask = torch.ones(T_new, T_past + T_new, dtype=torch.bool).tril(diagonal=T_past)   # True = may attend
+mask = torch.ones(T_new, T_past + T_new, dtype=torch.bool).tril(
+    diagonal=T_past
+)  # True = may attend
 ```
 
 ## 12. What is the cost of `torch.cat`?

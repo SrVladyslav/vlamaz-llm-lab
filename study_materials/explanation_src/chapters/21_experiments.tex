@@ -1,0 +1,145 @@
+\section{Experiments: changing one block and measuring}
+\label{sec:experiments}
+
+The blocks in this document are interchangeable on purpose: the config picks the attention, the position encoding,
+the norm and the MLP, and the rest of the model does not change. That makes one kind of question cheap to ask:
+\emph{if I swap this one block and keep everything else, what changes?} This chapter is about the machinery that
+answers it, and about how to avoid fooling yourself with the answer.
+
+\subsection{The pipeline}
+
+\begin{panel}
+\genfig{tr_pipeline}
+\figcap{From text to a table. Each stage reads only what the previous one wrote.}
+\end{panel}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule File & What it does\\\midrule
+\code{data.py} & Downloads Tiny Shakespeare (characters, a 90/10 split) or TinyStories (GPT-2 tokens, one end-of-text
+  token after every story), writes \code{train.bin}, \code{val.bin} and \code{meta.json}.\\
+\code{train.py} & Reads a YAML file, trains, and writes \code{runs/NAME/}: the \emph{best} checkpoint,
+  \code{log.jsonl} (one line per evaluation) and \code{summary.json} (times, throughput, FLOPs, memory, full config).\\
+\code{bench.py} & Loads the best checkpoint, re-measures the validation loss on the \emph{same} fixed windows,
+  times generation with and without the KV cache, samples a text, and writes one JSON that holds the config, the
+  hardware and the git commit of the code that made it.\\
+\code{compare.py} & Groups the JSONs by experiment, averages the seeds, and prints one markdown table, best first.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The JSON is self-contained on purpose: every number in a README can be traced to the run and the code version that
+produced it, and results are measured again rather than edited by hand.
+
+\begin{careful}[State of the code]
+Besides the missing glue described in Section~\ref{sec:training}, the folders disagree: \texttt{bench.py} and
+\texttt{compare.py} use \code{benchmarks/results} by default, while \texttt{benchmarks/README.md} speaks of
+\texttt{results/}; and several docstrings and the CI file mention \code{scripts/train.py} and \code{llmlab}, which
+are not in the repository.
+\end{careful}
+
+\subsection{Four presets: same size, different blocks}
+
+The presets in \texttt{configs/presets/} share everything that is not a block: width 128, 4 heads, context 128,
+dropout 0.1, 2\,000 steps of 32 windows, peak learning rate $10^{-3}$, and the 65-character Shakespeare vocabulary.
+Only the building blocks change, which is what lets a difference be blamed on a block.
+\begin{center}\scriptsize\resizebox{\linewidth}{!}{\input{generated/tr_presets.tex}}\end{center}
+Reading the table:
+\begin{itemize}[leftmargin=*]
+  \item \code{gpt2}, \code{llama} and \code{bloom} differ in the positions (learned, RoPE, ALiBi), the norm, and the
+        MLP. They have almost the same number of parameters (723\,200 to 727\,296), so a gap in quality is not a gap
+        in size. All three use GQA with 2 key/value heads, so their caches are equal.
+  \item \code{deepseek} swaps the attention for MLA and applies \emph{2 layers twice}: the compute of 4 layers with the
+        parameters of 2 (about half) and a cache of \presetMlaKv{} bytes per token instead of 1\,024. It is MLA plus
+        looping, not DeepSeek-V2's mixture of experts: its \code{mlp_type} is \code{gated}.
+\end{itemize}
+\begin{careful}[A copy-paste to fix before running]
+\texttt{deepseek.yaml} has \code{run_name: llama}, the same as the \code{llama} preset. Runs of both would write to
+the same folder \code{runs/llama} unless \code{train.run_name} is overridden.
+\end{careful}
+
+\subsection{The real experiment: a small Llama on TinyStories}
+
+\texttt{configs/experiments/tinystories\_llama.yaml} is the run meant for the RTX 3060. Numbers computed from it:
+\begin{center}\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule Quantity & Value\\\midrule
+architecture & \tsLayers{} layers, width \tsHidden, 6 heads of 64 with 2 key/value heads (GQA), RoPE, RMSNorm, SiLU gated MLP\\
+context & \tsCtx{} tokens\\
+parameters & \tsNonEmbParams{} without embeddings, \tsTotalParams{} with the GPT-2 vocabulary of 50\,257 tokens\\
+embedding table & \tsEmbParams{} parameters, two thirds of the model: a small model with a big vocabulary\\
+KV cache & \tsKvBytes{} bytes per token (16-bit)\\
+one step & \accumBatch{} windows $\times$ \accumSteps{} micro-batches $\times$ \accumCtx{} tokens $=$ \accumTokens{} tokens\\
+the run & \lrMax{} steps $=$ \accumTotal{} tokens, which is \tsTokPerParam{} tokens per non-embedding parameter\\
+compute & \tsFlops{} FLOPs per token (Section~\ref{sec:training}), \tsTotalFlops{} in total\\
+\bottomrule
+\end{tabularx}
+\end{center}
+The ratio of tokens to parameters is close to the roughly 20 tokens per parameter that Hoffmann et al.\ (2022)
+found to be the best use of a fixed amount of compute, so the budget is in a sensible range for this size.
+Counting only the non-embedding parameters follows Kaplan et al.\ (2020): the embedding lookup does no matrix
+product, and with a large vocabulary it would dominate the count of a small model.
+
+\subsection{A planned ablation: how many key/value heads?}
+
+The file's header suggests the typical experiment: the same recipe with \emph{one} thing changed. Take the
+number of key/value heads. Section~\ref{sec:mqa} predicts what changes, and the code can already report the part
+that does not need training:
+\begin{center}\small\input{generated/tr_ablation.tex}\end{center}
+The cache shrinks $3\times$ from MHA to the file's GQA and $6\times$ to MQA. The parameters change much less: MHA
+has about 12\% more than the file's GQA and MQA about 3\% fewer, because only $W_k$ and $W_v$ get thinner. What the table cannot say is the price in quality: that is what the three
+training runs per variant are for.
+
+\begin{careful}[The comment in the file]
+The header comment suggests \texttt{-{}-set model.num\_key\_value\_heads=4} for MHA. This model has 6 heads, and the config
+rejects a number of key/value heads that does not divide them. MHA here is \code{num_key_value_heads=6}.
+\end{careful}
+
+The template in \texttt{papers/TEMPLATE.md} asks for the \emph{hypothesis before the run}: ``what I expect to
+change''. Writing it down first is what keeps a result from being explained after the fact. Here: the cache falls
+$3\times$; the validation loss rises by a small amount, as in Ainslie et al.\ (2023); and whether that amount is
+small enough is exactly the question of the next section.
+
+\subsection{Is the difference real? Seeds, mean and deviation}
+
+Training is random: the initial weights and the order of the windows depend on the seed. Two runs of the \emph{same}
+configuration give slightly different losses, and that spread is the noise level of the experiment. So each variant
+is trained with at least three seeds and reported as mean $\pm$ standard deviation, with the sample formula
+(divide by $n-1$, because the mean was estimated from the same data):
+\[
+  \bar x=\frac1n\sum_i x_i,\qquad s=\sqrt{\frac{\sum_i(x_i-\bar x)^2}{n-1}} .
+\]
+For three made-up losses $2.00,\ 2.10,\ 2.20$: $\bar x=2.10$, and $s=\sqrt{(0.01+0+0.01)/2}=0.10$, which is what
+\code{compare.py} prints: \fmtExample. \emph{A difference between two variants that is smaller than $s$ is noise,
+not a result.}
+\repo{compare_fmt}
+
+Three rules keep the comparison fair (\texttt{benchmarks/README.md}): the same dataset, validation windows and token
+budget for every variant; at least three seeds; and one change at a time from the base configuration. The
+metrics collected for each run:
+\begin{center}\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule Metric & Meaning\\\midrule
+\code{val_loss}, \code{val_ppl} & cross-entropy in nats per token, and its exponential; only comparable with the same tokenizer\\
+\code{val_bpb} & bits per byte; comparable across tokenizers\\
+\code{params_non_embedding} & the horizontal axis of scaling-law plots\\
+\code{kv_cache_bytes_per_token} & inference memory per token: what MQA, GQA and MLA improve\\
+\code{train_tokens_per_s}, \code{mfu} & training throughput, and its share of the GPU's peak\\
+\code{gen_tokens_per_s} (with / without cache) & generation speed, and what the KV cache is worth\\
+\code{peak_mem_gb} & peak GPU memory\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Continuous integration}
+
+On every push the CI file runs \code{ruff} (lint and format), the tests, and an end-to-end smoke test (data, train,
+bench, compare with a tiny model on the CPU). The tests build all $4\times5\times2\times2\times3=240$ combinations of
+attention, positions, norm, norm position and MLP, so a block that stops fitting the others is caught at once.
+The smoke test still names the earlier layout of the repository (\code{llmlab}, \code{scripts/}), and the workflow
+installs Python 3.12 while \texttt{pyproject.toml} asks for 3.13 or later.
+
+\begin{paper}
+Kaplan et al., \emph{Scaling Laws for Neural Language Models} (2020), for the non-embedding parameter count.
+Hoffmann et al., \emph{Training Compute-Optimal Large Language Models} (2022), for the tokens-per-parameter ratio.
+Ainslie et al.\ (2023), cited in Section~\ref{sec:mqa}, for the quality cost of fewer key/value heads.
+\end{paper}

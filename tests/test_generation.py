@@ -5,12 +5,12 @@ from conftest import tiny_config
 from src.model import LabForCausalLM
 
 CONFIGS = {
-    "mha": dict(),
-    "mha_rope": dict(position_embedding_type="rope"),
-    "mha_alibi": dict(position_embedding_type="alibi"),
-    "gqa": dict(num_key_value_heads=2),
-    "mqa": dict(num_key_value_heads=1),
-    "mla": dict(attn_type="mla", position_embedding_type="rope"),
+    "mha": {},
+    "mha_rope": {"position_embedding_type": "rope"},
+    "mha_alibi": {"position_embedding_type": "alibi"},
+    "gqa": {"num_key_value_heads": 2},
+    "mqa": {"num_key_value_heads": 1},
+    "mla": {"attn_type": "mla", "position_embedding_type": "rope"},
 }
 
 

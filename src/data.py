@@ -68,8 +68,7 @@ def _download(url: str, dest: Path) -> Path:
         r.raise_for_status()
         tmp = dest.with_suffix(".part")
         with open(tmp, "wb") as f:
-            for chunk in r.iter_content(chunk_size=1 << 20):
-                f.write(chunk)
+            f.writelines(r.iter_content(chunk_size=1 << 20))
 
         tmp.rename(dest)
     return dest

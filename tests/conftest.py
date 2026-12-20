@@ -1,6 +1,7 @@
-from src.config import ModelConfig
 import pytest
 import torch
+
+from src.config import ModelConfig
 
 
 def tiny_config(**overrides) -> ModelConfig:

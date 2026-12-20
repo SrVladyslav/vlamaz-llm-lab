@@ -1,6 +1,6 @@
 import torch
-import torch.nn as nn
 from conftest import tiny_config
+from torch import nn
 
 from src.model.mlp import LabGatedMLP, LabMLP, LabSparseMoE
 

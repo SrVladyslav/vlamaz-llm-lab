@@ -1,0 +1,30 @@
+# "Real" experiment for the RTX 3060 (6 GB): small Llama (9.4M without embeddings, 28.7M with the GPT-2 vocab) on TinyStories.
+# First: python -m src.data tinystories --max-train-tokens 300000000
+# Typical ablation: same recipe changing ONE piece, 3 seeds each:
+#   --set model.num_key_value_heads=4 train.run_name=mha_s1     (MHA vs. GQA)
+model:
+  max_position_embeddings: 256
+  num_hidden_layers: 6
+  num_attention_heads: 6
+  num_key_value_heads: 2
+  hidden_size: 384
+  dropout: 0.0
+  attn_type: mha
+  position_embedding_type: rope
+  norm_type: rmsnorm
+  mlp_type: gated
+  hidden_act: silu
+train:
+  run_name: ts_llama_s1
+  dataset: tinystories
+  seed: 1
+  batch_size: 32
+  grad_accum: 2                    # effective batch 64 x 256 = 16K tokens per step
+  max_iters: 10000                 # ~164M tokens
+  lr: 1.0e-3
+  min_lr: 1.0e-4
+  warmup_iters: 300
+  eval_interval: 500
+  eval_batches: 100
+  compile: false                   # true only on Linux or WSL2
+  gpu_peak_tflops: 25.6            # approx. bf16 tensor with fp32 accumulation on RTX 3060; Always verify it

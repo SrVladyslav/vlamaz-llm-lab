@@ -1,0 +1,237 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\@writefile{toc}{\contentsline {section}{\numberline {1}The big picture}{3}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.1}The running example}{3}{subsection.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.2}Notation}{4}{subsection.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.3}One idea to keep in mind: a matrix moves space}{4}{subsection.1.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Positions, part 1: absolute encodings}{5}{section.2}\protected@file@percent }
+\newlabel{sec:abs}{{2}{5}{Positions, part 1: absolute encodings}{section.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Why positions are needed at all}{5}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Learned positions}{5}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Sinusoidal positions}{6}{subsection.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}Your implementation}{7}{subsection.2.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Scaled dot-product attention: \texttt  {attend}}{8}{section.3}\protected@file@percent }
+\newlabel{sec:attend}{{3}{8}{Scaled dot-product attention: \texttt {attend}}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}The idea}{8}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Step 1: three linear maps}{8}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Step 2: compare every query with every key}{9}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Step 3: divide by $\sqrt  {d}$}{10}{subsection.3.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Step 4: the causal mask}{10}{subsection.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.6}Step 5: softmax turns scores into weights}{11}{subsection.3.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.7}Step 6: mix the values}{11}{subsection.3.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.8}Two implementations: eager and SDPA}{12}{subsection.3.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.9}Your implementation}{12}{subsection.3.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Multi-head attention: \texttt  {LabAttention}}{13}{section.4}\protected@file@percent }
+\newlabel{sec:mha}{{4}{13}{Multi-head attention: \texttt {LabAttention}}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}The idea}{13}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}The shapes, step by step}{13}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Parameters and cache}{14}{subsection.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Your implementation}{15}{subsection.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Positions, part 2: RoPE}{16}{section.5}\protected@file@percent }
+\newlabel{sec:rope}{{5}{16}{Positions, part 2: RoPE}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}The idea}{16}{subsection.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Step by step in two dimensions}{16}{subsection.5.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Many dimensions: many clocks}{17}{subsection.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}The implementation trick: rotate-half}{17}{subsection.5.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.5}Checked on the code}{17}{subsection.5.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.6}How it works in each attention variant}{18}{subsection.5.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.7}Your implementation}{18}{subsection.5.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}Positions, part 3: ALiBi}{19}{section.6}\protected@file@percent }
+\newlabel{sec:alibi}{{6}{19}{Positions, part 3: ALiBi}{section.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}The idea}{19}{subsection.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}The slopes}{19}{subsection.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}The bias matrix}{20}{subsection.6.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4}A neat property}{20}{subsection.6.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.5}In each attention variant}{20}{subsection.6.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.6}Your implementation}{21}{subsection.6.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}The KV cache: \texttt  {cache.py}}{22}{section.7}\protected@file@percent }
+\newlabel{sec:cache}{{7}{22}{The KV cache: \texttt {cache.py}}{section.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}The problem}{22}{subsection.7.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}What to keep}{22}{subsection.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}The rectangular mask}{22}{subsection.7.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.4}The code}{22}{subsection.7.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.5}Your implementation}{23}{subsection.7.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}Sharing keys and values: MQA and GQA}{24}{section.8}\protected@file@percent }
+\newlabel{sec:mqa}{{8}{24}{Sharing keys and values: MQA and GQA}{section.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}The motivation: memory bandwidth}{24}{subsection.8.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}Three ways to share}{24}{subsection.8.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}In the code: repeat after the cache}{24}{subsection.8.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.4}What you save}{25}{subsection.8.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.5}What the papers found}{25}{subsection.8.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.6}Your implementation}{26}{subsection.8.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}Multi-head latent attention: \texttt  {LabMLAttention}}{27}{section.9}\protected@file@percent }
+\newlabel{sec:mla}{{9}{27}{Multi-head latent attention: \texttt {LabMLAttention}}{section.9}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.1}The idea}{27}{subsection.9.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.2}Low-rank compression, step by step}{27}{subsection.9.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.3}The problem with RoPE, and the fix}{27}{subsection.9.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.4}The whole pipeline}{28}{subsection.9.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.5}Cache size}{28}{subsection.9.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.6}Paper and code: what differs}{28}{subsection.9.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.7}Your implementation}{29}{subsection.9.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10}Normalization: \texttt  {norm.py}}{31}{section.10}\protected@file@percent }
+\newlabel{sec:norm}{{10}{31}{Normalization: \texttt {norm.py}}{section.10}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.1}The problem}{31}{subsection.10.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.2}LayerNorm}{31}{subsection.10.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.3}RMSNorm}{31}{subsection.10.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.4}Numbers}{32}{subsection.10.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.5}The geometry}{32}{subsection.10.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.6}Invariances, and where it is placed}{32}{subsection.10.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.7}In the attention blocks}{33}{subsection.10.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.8}Your implementation}{33}{subsection.10.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11}Putting attention together}{34}{section.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.1}The four attention variants}{34}{subsection.11.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.2}How positions combine with each variant}{34}{subsection.11.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.3}Which to choose}{35}{subsection.11.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.4}One forward pass, start to end}{35}{subsection.11.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12}The MLP: \texttt  {mlp.py}}{35}{section.12}\protected@file@percent }
+\newlabel{sec:mlp}{{12}{35}{The MLP: \texttt {mlp.py}}{section.12}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.1}The idea}{35}{subsection.12.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.2}The dense MLP, one step at a time}{36}{subsection.12.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.3}The same product, read as a memory}{37}{subsection.12.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.4}The activations in \texttt  {hidden\_act}}{38}{subsection.12.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.5}The gated MLP (GeGLU, SwiGLU)}{39}{subsection.12.5}\protected@file@percent }
+\newlabel{sec:gated}{{12.5}{39}{The gated MLP (GeGLU, SwiGLU)}{subsection.12.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.6}Mixture of experts}{40}{subsection.12.6}\protected@file@percent }
+\newlabel{sec:moe}{{12.6}{40}{Mixture of experts}{subsection.12.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.7}The three side by side}{41}{subsection.12.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.8}Your implementation}{41}{subsection.12.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {13}From blocks to a model}{43}{section.13}\protected@file@percent }
+\newlabel{sec:assembly}{{13}{43}{From blocks to a model}{section.13}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {13.1}The whole path of a token}{43}{subsection.13.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {13.2}Why residual connections}{43}{subsection.13.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {13.3}Pre-norm or post-norm}{44}{subsection.13.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {13.4}Training and generating}{44}{subsection.13.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {13.5}The layer and the model in your code}{44}{subsection.13.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {13.6}What \texttt  {LabForCausalLM} adds}{46}{subsection.13.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {13.7}The four models}{47}{subsection.13.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {14}Model 1: the 2017 Transformer (MHA)}{49}{section.14}\protected@file@percent }
+\newlabel{sec:m2017}{{14}{49}{Model 1: the 2017 Transformer (MHA)}{section.14}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.1}The whole model on one page}{49}{subsection.14.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.2}Step 1: words become vectors, positions are added}{50}{subsection.14.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.3}Step 2: queries, keys and values}{51}{subsection.14.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.4}Step 3: every head compares and blends}{52}{subsection.14.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.5}Step 4: join the heads, add, normalize}{53}{subsection.14.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.6}Step 5: the feed-forward network}{54}{subsection.14.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.7}Step 6: from the last vector to the next word}{54}{subsection.14.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.8}Cost: parameters, compute, memory}{55}{subsection.14.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.9}Why this design, and what later models changed}{55}{subsection.14.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {15}Model 2: Gemma 2B (MQA)}{57}{section.15}\protected@file@percent }
+\newlabel{sec:mgemma}{{15}{57}{Model 2: Gemma 2B (MQA)}{section.15}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.1}The whole model on one page}{57}{subsection.15.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.2}Step 1: words become vectors, without positions}{58}{subsection.15.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.3}Step 2: eight questions, one set of answers}{58}{subsection.15.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.4}Step 3: rotate queries and keys}{59}{subsection.15.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.5}Step 4: all query heads read the same key and value}{60}{subsection.15.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.6}Step 5: join the heads and add}{61}{subsection.15.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.7}Step 6: GeGLU feed-forward}{61}{subsection.15.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.8}Step 7: the next word}{62}{subsection.15.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.9}Cost: parameters, compute, memory}{62}{subsection.15.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.10}Why MQA here}{63}{subsection.15.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {16}Model 3: Llama 3 8B (GQA)}{64}{section.16}\protected@file@percent }
+\newlabel{sec:mllama}{{16}{64}{Model 3: Llama 3 8B (GQA)}{section.16}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.1}The whole model on one page}{64}{subsection.16.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.2}Step 1: words become vectors}{65}{subsection.16.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.3}Step 2: queries, and one key and value per group}{65}{subsection.16.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.4}Step 3: rotate}{66}{subsection.16.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.5}Step 4: each group of queries shares its keys}{66}{subsection.16.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.6}Step 5: join the heads and add}{67}{subsection.16.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.7}Step 6: SwiGLU feed-forward}{68}{subsection.16.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.8}Step 7: the next word}{68}{subsection.16.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.9}Cost: parameters, compute, memory}{69}{subsection.16.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.10}Why GQA here}{69}{subsection.16.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {17}Model 4: DeepSeek-V2 (MLA and MoE)}{71}{section.17}\protected@file@percent }
+\newlabel{sec:mds}{{17}{71}{Model 4: DeepSeek-V2 (MLA and MoE)}{section.17}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.1}The whole model on one page}{71}{subsection.17.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.2}Step 1: words become vectors}{72}{subsection.17.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.3}Step 2: queries, and one compressed vector for keys and values}{72}{subsection.17.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.4}Step 3: rotary positions, kept apart}{73}{subsection.17.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.5}Step 4: compare and blend}{74}{subsection.17.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.6}Step 5: join the heads and add}{75}{subsection.17.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.7}Step 6: the mixture of experts}{75}{subsection.17.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.8}Step 7: the next word}{76}{subsection.17.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.9}Cost: parameters, compute, memory}{76}{subsection.17.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.10}Why this design}{77}{subsection.17.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {18}The four models side by side}{78}{section.18}\protected@file@percent }
+\newlabel{sec:compare4}{{18}{78}{The four models side by side}{section.18}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.1}MHA, GQA and MQA on the same input}{78}{subsection.18.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.2}The numbers}{79}{subsection.18.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.3}Component by component}{79}{subsection.18.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.4}Which would you build}{79}{subsection.18.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {19}Training: from text to a trained model}{80}{section.19}\protected@file@percent }
+\newlabel{sec:training}{{19}{80}{Training: from text to a trained model}{section.19}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.1}Step 1: windows of text}{80}{subsection.19.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.2}Step 2: the shift and the loss}{81}{subsection.19.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.3}Step 3: three ways to say the same number}{82}{subsection.19.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.4}Step 4: the optimizer}{83}{subsection.19.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.5}Step 5: the learning rate}{84}{subsection.19.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.6}Step 6: one optimizer step}{85}{subsection.19.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.7}Step 7: how much compute was that?}{86}{subsection.19.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.8}The recipe, in one place}{87}{subsection.19.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {20}Generation: from probabilities to text}{87}{section.20}\protected@file@percent }
+\newlabel{sec:generation}{{20}{87}{Generation: from probabilities to text}{section.20}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {20.1}The loop}{87}{subsection.20.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {20.2}Choosing the next word}{88}{subsection.20.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {20.3}Pros, cons and limits}{89}{subsection.20.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {21}Experiments: changing one block and measuring}{90}{section.21}\protected@file@percent }
+\newlabel{sec:experiments}{{21}{90}{Experiments: changing one block and measuring}{section.21}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.1}The pipeline}{90}{subsection.21.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.2}Four presets: same size, different blocks}{90}{subsection.21.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.3}The real experiment: a small Llama on TinyStories}{91}{subsection.21.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.4}A planned ablation: how many key/value heads?}{91}{subsection.21.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.5}Is the difference real? Seeds, mean and deviation}{92}{subsection.21.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.6}Continuous integration}{92}{subsection.21.6}\protected@file@percent }
+\bibcite{vaswani}{1}
+\bibcite{shazeer}{2}
+\bibcite{ainslie}{3}
+\bibcite{deepseek}{4}
+\bibcite{ln}{5}
+\bibcite{rms}{6}
+\bibcite{rope}{7}
+\bibcite{alibi}{8}
+\bibcite{gpt2}{9}
+\bibcite{gelu}{10}
+\bibcite{glu}{11}
+\bibcite{swish}{12}
+\bibcite{moe}{13}
+\bibcite{switch}{14}
+\bibcite{mixtral}{15}
+\bibcite{geva}{16}
+\bibcite{bert}{17}
+\@writefile{toc}{\contentsline {section}{References}{93}{subsection.21.6}\protected@file@percent }
+\bibcite{resnet}{18}
+\bibcite{prenorm}{19}
+\bibcite{llama1}{20}
+\bibcite{llama3}{21}
+\bibcite{kaplan}{22}
+\bibcite{chinchilla}{23}
+\bibcite{palm}{24}
+\bibcite{adam}{25}
+\bibcite{adamw}{26}
+\bibcite{sgdr}{27}
+\bibcite{goyal}{28}
+\bibcite{mixed}{29}
+\bibcite{clip}{30}
+\bibcite{topk}{31}
+\bibcite{universal}{32}
+\bibcite{tying}{33}
+\bibcite{gemma}{34}
+\csgdef{tcb@ehg@height@REG@1}{111.32768pt}
+\csgdef{tcb@ehg@height@REG@2}{112.30106pt}
+\csgdef{tcb@ehg@height@REG@3}{111.04988pt}
+\csgdef{tcb@ehg@height@REG@4}{99.60545pt}
+\csgdef{tcb@ehg@height@REG@5}{99.04988pt}
+\csgdef{tcb@ehg@height@REG@6}{123.04988pt}
+\csgdef{tcb@ehg@height@REG@7}{87.60545pt}
+\csgdef{tcb@ehg@height@REG@8}{116.04988pt}
+\csgdef{tcb@ehg@height@REG@9}{58.04988pt}
+\csgdef{tcb@ehg@height@REG@10}{70.04988pt}
+\csgdef{tcb@ehg@height@REG@11}{123.15161pt}
+\csgdef{tcb@ehg@height@REG@12}{126.10545pt}
+\csgdef{tcb@ehg@height@REG@13}{104.04988pt}
+\csgdef{tcb@ehg@height@REG@14}{99.60545pt}
+\csgdef{tcb@ehg@height@REG@15}{152.60545pt}
+\csgdef{tcb@ehg@height@REG@16}{111.60545pt}
+\csgdef{tcb@ehg@height@REG@17}{135.04988pt}
+\gdef \@abspage@last{95}

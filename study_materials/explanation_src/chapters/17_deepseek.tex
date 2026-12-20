@@ -15,7 +15,7 @@ MLPs except the first layer's are mixtures of experts: 2 shared and 6 out of 160
 \genfig{deepseek_embed}
 \figcap{Positions come later, through a rotary part kept apart from the rest.}
 \end{panel}
-\repo{ref_embed}
+\repo{lm_embed}
 
 \subsection{Step 2: queries, and one compressed vector for keys and values}
 
@@ -80,7 +80,7 @@ costs only $d_r$ extra numbers per token.
 \fitfig{deepseek_output}
 \figcap{From here on, attention looks like any multi-head attention.}
 \end{panel}
-\repo{ref_pre}
+\repo{layer_pre}
 
 \subsection{Step 6: the mixture of experts}
 
@@ -106,7 +106,7 @@ MoE at the same size and compute.
 \fitfig{deepseek_head}
 \figcap{A separate output matrix.}
 \end{panel}
-\repo{ref_head}
+\repo{lm_head}
 
 \subsection{Cost: parameters, compute, memory}
 

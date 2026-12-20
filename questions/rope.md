@@ -35,14 +35,20 @@ every pair, so it also holds for their sum.
 ## 4. What does `test_rope_is_relative` check?
 
 ```python
-rope = RotaryEmbedding(8, 64)                                   # 8 dimensions, 64 positions
-q, k = torch.randn(1, 1, 1, 8), torch.randn(1, 1, 1, 8)         # one q and one k: (B, H, T, d)
+rope = RotaryEmbedding(8, 64)  # 8 dimensions, 64 positions
+q, k = torch.randn(1, 1, 1, 8), torch.randn(1, 1, 1, 8)  # one q and one k: (B, H, T, d)
+
 
 def score(m, n):
-    return (rope(q, offset=m) * rope(k, offset=n)).sum()        # q at position m, k at position n
+    return (
+        rope(q, offset=m) * rope(k, offset=n)
+    ).sum()  # q at position m, k at position n
 
-torch.testing.assert_close(score(10, 7), score(40, 37))         # same distance, same score
-assert not torch.isclose(score(10, 7), score(10, 2))            # different distance, different score
+
+torch.testing.assert_close(score(10, 7), score(40, 37))  # same distance, same score
+assert not torch.isclose(
+    score(10, 7), score(10, 2)
+)  # different distance, different score
 ```
 
 `offset` says which position the first token is at. Here each tensor has a single token, so `offset` is

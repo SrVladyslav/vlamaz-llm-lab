@@ -1,0 +1,6 @@
+(*@\srcln{19}@*)def fmt(values, digits=4):
+(*@\srcln{45}@*)    if len(values) == 1:
+(*@\srcln{46}@*)        return f"{values[0]:.{digits}f}"
+(*@\srcln{47}@*)    return (
+(*@\srcln{48}@*)        f"{statistics.mean(values):.{digits}f} (*@$\pm$@*) {statistics.stdev(values):.{digits}f}"
+(*@\srcln{49}@*)    )

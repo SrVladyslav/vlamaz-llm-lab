@@ -79,8 +79,8 @@ References
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 from ..config import ModelConfig
 

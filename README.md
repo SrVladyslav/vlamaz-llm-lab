@@ -1,6 +1,13 @@
 # vlamaz-llm-lab
 
+> **Start here: [Inside the model blocks (PDF, 95 pages)](study_materials/explanation.pdf).**
+> An illustrated, step-by-step explanation of every block in `src/model`, of four complete models built from them
+> (the 2017 Transformer, Gemma 2B, Llama 3 8B and DeepSeek-V2), and of the training, generation and benchmarking
+> code. The maths is drawn out with matrices, and every number and listing in it comes from running this repo's code.
+
 Experiments and benchmarks with LLMs.
+
+![CI](https://github.com/SrVladyslav/vlamaz-llm-lab/actions/workflows/ci.yml/badge.svg)
 
 ## Setup
 
@@ -27,9 +34,9 @@ from src.config import ModelConfig
 from src.model import LabForCausalLM
 
 model = LabForCausalLM(ModelConfig(vocab_size=65))
-ids = torch.randint(0, 65, (2, 16))          # (batch, tokens)
+ids = torch.randint(0, 65, (2, 16))  # (batch, tokens)
 out = model(ids, labels=ids)
-print(out.logits.shape, out.loss.item())     # (2, 16, 65), loss close to ln(65) = 4.17
+print(out.logits.shape, out.loss.item())  # (2, 16, 65), loss close to ln(65) = 4.17
 ```
 
 ## Structure
@@ -38,6 +45,12 @@ print(out.logits.shape, out.loss.item())     # (2, 16, 65), loss close to ln(65)
 .
 ├── src/
 │   ├── config.py            # model and training configuration
+│   ├── data.py              # tokenizers, dataset preparation, training and validation windows
+│   ├── train.py             # training loop: AdamW, warm-up + cosine, gradient accumulation
+│   ├── evaluate.py          # validation loss, perplexity and bits per byte
+│   ├── bench.py             # measures a trained run and writes a result JSON
+│   ├── compare.py           # groups the results into a "mean ± deviation" table
+│   ├── utils.py             # seeds, device, precision, hardware info
 │   ├── model/
 │   │   ├── attention.py     # MHA / MQA / GQA and MLA
 │   │   ├── cache.py         # KV cache
@@ -52,23 +65,32 @@ print(out.logits.shape, out.loss.item())     # (2, 16, 65), loss close to ln(65)
 │   ├── conftest.py          # small model config and fixed seed for the tests
 │   ├── test_attention.py
 │   ├── test_config.py
+│   ├── test_generation.py
 │   ├── test_mlp.py
 │   ├── test_model.py
 │   ├── test_norm.py
 │   └── test_positional.py
 ├── study_materials/
-│   ├── PAPERS.md            # key papers behind the model components
-│   ├── explanation.pdf      # illustrated explanation of the components
+│   ├── PAPERS.md            # key papers behind the code
+│   ├── explanation.pdf      # illustrated explanation of the code
 │   └── explanation_src/     # LaTeX and Python sources of the PDF
 ├── questions/
 │   ├── cache.md             # questions and answers about the KV cache
 │   ├── mlp.md               # questions and answers about the MLP
 │   └── rope.md              # questions and answers about RoPE
-├── configs/                 # YAML run files (none yet)
-├── benchmarks/              # benchmarks (empty for now)
+├── configs/
+│   ├── presets/             # gpt2, llama, bloom, deepseek: same size, different blocks
+│   └── experiments/         # tinystories_llama.yaml: the larger run
+├── benchmarks/              # protocol and metrics (README.md)
+├── papers/                  # TEMPLATE.md: notes on a paper, with the hypothesis written before the run
+├── results/                 # measured results (empty for now)
+├── notebooks/
+│   └── 01_attention.py
 ├── scripts/
 │   ├── test.sh
+│   ├── ci_test.sh           # lint, format check and tests, as in CI
 │   └── push.sh
+├── .github/workflows/ci.yml # CI
 ├── paths.py                 # project paths
 └── pyproject.toml           # dependencies and pytest settings
 ```
@@ -90,20 +112,20 @@ print(out.logits.shape, out.loss.item())     # (2, 16, 65), loss close to ln(65)
 
 **Attention** ([src/model/attention.py](src/model/attention.py)): `attend` computes scaled dot-product attention, causal or not, with the `eager` or `sdpa` implementation. Two layers are built on it, and `make_attention` picks one from the `attn_type` field. Both work with RoPE, ALiBi and the KV cache.
 
-| Layer            | `attn_type` | Variants                                                |
-| ---------------- | ----------- | ------------------------------------------------------- |
-| `LabAttention`   | `mha`       | MHA, GQA and MQA, chosen with `num_key_value_heads`     |
-| `LabMLAttention` | `mla`       | Multi-head latent attention, as in DeepSeek-V2          |
+| Layer            | `attn_type` | Variants                                            |
+| ---------------- | ----------- | --------------------------------------------------- |
+| `LabAttention`   | `mha`       | MHA, GQA and MQA, chosen with `num_key_value_heads` |
+| `LabMLAttention` | `mla`       | Multi-head latent attention, as in DeepSeek-V2      |
 
 **KV cache** ([src/model/cache.py](src/model/cache.py)): `KVCache` keeps one dictionary of tensors per layer, `cache_append` adds the tensors of the new tokens to it, and `num_bytes` reports its size.
 
 **MLP** ([src/model/mlp.py](src/model/mlp.py)): `make_mlp` picks one from the `mlp_type` field.
 
-| `mlp_type` | Class          | Description                                 |
-| ---------- | -------------- | ------------------------------------------- |
-| `mlp`      | `LabMLP`       | Dense, as in GPT-2                          |
-| `gated`    | `LabGatedMLP`  | Gated, as in Llama (SwiGLU with `silu`)     |
-| `moe`      | `LabSparseMoE` | Sparse mixture of experts, as in Mixtral    |
+| `mlp_type` | Class          | Description                              |
+| ---------- | -------------- | ---------------------------------------- |
+| `mlp`      | `LabMLP`       | Dense, as in GPT-2                       |
+| `gated`    | `LabGatedMLP`  | Gated, as in Llama (SwiGLU with `silu`)  |
+| `moe`      | `LabSparseMoE` | Sparse mixture of experts, as in Mixtral |
 
 **Decoder layer** ([src/model/decoder_layer.py](src/model/decoder_layer.py)): `LabDecoderLayer` joins attention and MLP, each with a residual connection, in pre-norm or post-norm order (`norm_position`).
 
@@ -119,11 +141,36 @@ print(out.logits.shape, out.loss.item())     # (2, 16, 65), loss close to ln(65)
 
 ## Study notes
 
-- [Explanation of the components (PDF)](study_materials/explanation.pdf)
+- [Illustrated explanation (PDF)](study_materials/explanation.pdf): the blocks (positions, attention, RoPE, ALiBi, KV cache, MQA/GQA, MLA, normalization, MLP), how they are assembled into a model, four complete models, training, generation and experiments
 - [RoPE: questions and answers](questions/rope.md)
 - [KV cache: questions and answers](questions/cache.md)
 - [MLP: questions and answers](questions/mlp.md)
 - [Key papers](study_materials/PAPERS.md)
+
+## Training and benchmarks (in progress)
+
+The code that trains a model, measures it and compares variants is written, and the PDF explains it (chapters 19 to 21). The entry points are not wired together yet, so there are no run commands here.
+
+| File | What it does |
+| ---- | ------------ |
+| [src/data.py](src/data.py) | Character and GPT-2 tokenizers, preparation of Tiny Shakespeare and TinyStories, random training windows and fixed validation windows |
+| [src/train.py](src/train.py) | Training loop: AdamW, linear warm-up and cosine decay, gradient accumulation and clipping, mixed precision, best checkpoint, FLOPs and MFU |
+| [src/evaluate.py](src/evaluate.py) | Validation loss, perplexity and bits per byte (comparable across tokenizers) |
+| [src/bench.py](src/bench.py) | Re-measures a trained run, times generation with and without the KV cache, and writes one self-contained JSON (config, hardware, git commit) |
+| [src/compare.py](src/compare.py) | Groups the results by experiment and prints a markdown table with the mean and deviation over the seeds |
+
+**Presets** ([configs/presets](configs/presets)) share the size and the training recipe and only change the blocks, so a difference can be blamed on one block. Parameters are counted without embeddings, with the 65-character vocabulary:
+
+| Preset     | Attention                 | Positions | Norm      | MLP            | Parameters |
+| ---------- | ------------------------- | --------- | --------- | -------------- | ---------- |
+| `gpt2`     | GQA (4 heads, 2 K/V)      | learned   | LayerNorm | dense, GELU    | 727,296    |
+| `llama`    | GQA (4 heads, 2 K/V)      | RoPE      | RMSNorm   | gated, SiLU    | 726,144    |
+| `bloom`    | GQA (4 heads, 2 K/V)      | ALiBi     | LayerNorm | dense, GELU    | 723,200    |
+| `deepseek` | MLA, 2 layers looped twice | RoPE     | RMSNorm   | gated, SiLU    | 375,488    |
+
+**Experiment** ([configs/experiments/tinystories_llama.yaml](configs/experiments/tinystories_llama.yaml)): a small Llama (6 layers, width 384, GQA with 2 K/V heads, RoPE, RMSNorm, SwiGLU) with 9.4M parameters without embeddings (28.7M with the GPT-2 vocabulary), trained on 164M tokens of TinyStories. It is sized for an RTX 3060 with 6 GB.
+
+**Protocol** ([benchmarks/README.md](benchmarks/README.md)): the same dataset, validation windows and token budget for every variant, at least 3 seeds reported as mean ± standard deviation, and one change at a time. A difference smaller than the deviation between seeds is noise, not a result.
 
 ## Configuration
 
@@ -145,7 +192,7 @@ from src.config import load_config
 cfg = load_config("my_run.yaml", ["model.hidden_size=256", "train.lr=3e-4"])
 ```
 
-All fields and their defaults are in [src/config.py](src/config.py).
+Ready-made files are in [configs/presets](configs/presets) and [configs/experiments](configs/experiments). All fields and their defaults are in [src/config.py](src/config.py).
 
 ## Progress
 
@@ -161,10 +208,11 @@ All fields and their defaults are in [src/config.py](src/config.py).
 - [x] Tests for the attention and the KV cache
 - [x] MLP, gated MLP and mixture of experts, with tests
 - [x] Decoder layer and complete model, with tests
-- [ ] Text generation
-- [ ] Data and training loop
-- [ ] YAML run files
-- [ ] Benchmarks
+- [x] Text generation, with tests
+- [x] Illustrated PDF: blocks, four models, training, generation and experiments
+- [x] YAML run files: four presets and the TinyStories experiment
+- [ ] Data and training loop: written, entry points not wired together yet
+- [ ] Benchmarks: `bench.py`, `compare.py` and the protocol are written, there are no results yet
 
 ## A note on comments
 

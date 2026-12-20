@@ -1,0 +1,43 @@
+# CI: on every push and PR -> lint (ruff), tests (pytest) and an end-to-end smoke test
+# (data -> train -> bench -> compare) with a tiny model on CPU.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install CPU PyTorch (much lighter than the CUDA build)
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install the package
+        run: pip install -e ".[dev]"
+
+      - name: Lint and format
+        run: |
+          ruff check --fix .
+          ruff format --check .
+
+      - name: Tests (includes parity with transformers' Llama)
+        run: pytest -q
+
+      - name: End-to-end smoke test (llama preset, 50 steps)
+        run: |
+          python -m src.data shakespeare_char
+          python scripts/train.py --config configs/presets/llama.yaml \
+            --set train.max_iters=50 train.eval_interval=25 train.eval_batches=5 \
+                  model.num_hidden_layers=2 train.run_name=ci_smoke
+          python scripts/bench.py --run runs/ci_smoke --gen-tokens 20 --out-dir /tmp/ci_results
+          python scripts/compare.py --results-dir /tmp/ci_results

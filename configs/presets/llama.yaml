@@ -1,0 +1,23 @@
+# Preset Llama: same size and recipy, only changes the blocks of the puzzle
+model:
+  max_position_embeddings: 128
+  num_hidden_layers: 4
+  num_attention_heads: 4
+  hidden_size: 128
+  dropout: 0.1
+  attn_type: mha
+  num_key_value_heads: 2          # GQA: 4 heads of Q, 2 of K/V
+  position_embedding_type: rope
+  norm_type: rmsnorm
+  mlp_type: gated
+  hidden_act: silu                 # gated + silu = SwiGLU
+train:
+  run_name: llama
+  dataset: shakespeare_char
+  batch_size: 32
+  max_iters: 2000
+  lr: 1.0e-3
+  min_lr: 1.0e-4
+  warmup_iters: 100
+  eval_interval: 250
+  eval_batches: 50

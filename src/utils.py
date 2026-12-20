@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 
-def set_sedd(seed: int) -> None:
+def set_seed(seed: int) -> None:
     # Fixes all the random sources: without this to same processes would be not the same
     random.seed(seed)
     np.random.seed(seed)
@@ -59,5 +59,5 @@ def git_commit() -> str | None:
             text=True,
         ).strip()
 
-    except Exception:
+    except (subprocess.CalledProcessError, OSError):
         return None

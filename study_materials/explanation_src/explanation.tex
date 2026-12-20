@@ -1,5 +1,5 @@
 % Study notes for the blocks in src/model. Build from this folder:
-%   python compute_numbers.py   (with the project venv; writes generated/)
+%   python compute_numbers.py   (with the project venv, from the repository root; writes generated/)
 %   pdflatex explanation.tex    (twice, for the table of contents)
 % To document a new block, add one file in chapters/ and one \input line below.
 \documentclass[11pt,a4paper]{article}
@@ -7,6 +7,7 @@
 
 \begin{document}
 \setcounter{tocdepth}{1}
+\input{generated/train_numbers}
 \input{chapters/00_title}
 \input{chapters/01_overview}
 \input{chapters/02_positions}
@@ -26,5 +27,8 @@
 \input{chapters/16_llama3}
 \input{chapters/17_deepseek}
 \input{chapters/18_compare_models}
-\input{chapters/19_references}
+\input{chapters/19_training}
+\input{chapters/20_generation}
+\input{chapters/21_experiments}
+\input{chapters/22_references}
 \end{document}

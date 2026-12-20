@@ -17,4 +17,4 @@ print([k for k in m.state_dict()][:6])
 """
 
 
-__all__ = ["KVCache", "CausalLMOutput", "LabForCausalLM", "LabModel"]
+__all__ = ["CausalLMOutput", "KVCache", "LabForCausalLM", "LabModel"]

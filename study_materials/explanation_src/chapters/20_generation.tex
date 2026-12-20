@@ -1,0 +1,80 @@
+\section{Generation: from probabilities to text}
+\label{sec:generation}
+
+A trained model outputs, at every position, a probability for each word in the vocabulary. Text appears only when we
+\emph{choose} a word from that distribution, append it to the text, and ask again. That loop is
+\code{generate} in \texttt{src/infer/generation.py}; \code{LabForCausalLM.generate} is a shortcut to it, with
+gradients switched off.
+
+\subsection{The loop}
+
+\begin{enumerate}[leftmargin=*]
+  \item Run the model on the tokens so far.
+  \item Keep only the logits of the \emph{last} position: they score the next word.
+  \item Choose a word from them.
+  \item Append it, and go back to step 1.
+\end{enumerate}
+\repo{generate}
+With \code{use_cache=True} the prompt goes in once, at step 0, and from then on only the last token
+(\code{ids[:, -1:]}): the keys and values of the earlier ones are in the cache (Section~\ref{sec:cache}). The
+model reads the position of the new token from \code{cache.seq_len}.
+
+\textbf{What the cache saves, counted.} The script behind this document hooks into the model and counts how many
+tokens it receives at each step, starting from a one-token prompt:
+\begin{panel}
+\genfig{tr_cache_cost}
+\figcap{Tokens processed per step. Without the cache the whole text is processed again and the total grows with
+$n^2$; with it each step processes one token. For $n=100$ new tokens: \cacheWithout{} tokens against
+\cacheWith. Both generate the \emph{same} text under greedy decoding (checked).}
+\end{panel}
+Without the cache the total is $1+2+\dots+n=\frac{n(n+1)}2$; with it, $n$. This is the difference that
+\texttt{bench.py} measures as \code{gen_tokens_per_s} against \code{gen_tokens_per_s_no_cache}.
+
+\subsection{Choosing the next word}
+
+Let $z\in\mathbb R^V$ be the logits of the last position. Four rules are in the code:
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule Rule & Choice & Random?\\\midrule
+greedy (\code{do_sample=False}) & $\arg\max_w z_w$ & no\\
+sampling & draw from $\mathrm{softmax}(z/\tau)$ & yes\\
+temperature $\tau$ & divide the logits by $\tau$ before the softmax & --\\
+top-$k$ & keep the $k$ largest logits, send the rest to $-\infty$ & --\\
+\bottomrule
+\end{tabular}
+\end{center}
+Greedy is deterministic: it repeats itself and is the right choice for comparing runs. Sampling gives varied text.
+The \textbf{temperature} $\tau$ changes how peaked the distribution is: below 1 the largest logits pull ahead
+(sharper, safer), above 1 the distribution flattens (more surprising, more nonsense), and $\tau\to0$ is greedy.
+\textbf{Top-$k$} removes the long tail of very unlikely words, so they can never be drawn (Fan et al., 2018).
+\repo{generate_pick}
+
+\begin{panel}
+\genfig{tr_sampling}
+\figcap{The distribution after ``man'' in the toy Llama of Section~\ref{sec:mllama}. Each panel is computed with the
+rule of the code. The most likely word, \sampleTop, is the greedy choice; the script draws 400 samples from the real
+\code{generate} with $\tau=0.5$, top-$k=3$ and checks that their frequencies match the panel's rule.}
+\end{panel}
+
+Dividing by a positive $\tau$ never changes the order of the logits, so top-$k$ keeps the same $k$ words at any
+temperature; the temperature only changes how the survivors are weighted. At $\tau=1$, top-$k$ keeps the shape of
+the surviving probabilities and just renormalizes them.
+
+\subsection{Pros, cons and limits}
+
+\proscons{
+  \item One short function; every knob is one operation on the logits.
+  \item Exact with the cache: the same tokens as without it.
+  \item \code{bench.py} uses greedy decoding for speed (so both timings generate the same text) and sampling,
+        with $\tau=0.8$ and $k=50$, for the text sample.
+}{
+  \item No top-$p$ (nucleus) sampling, no repetition penalty, no beam search.
+  \item No stop token: it always generates \code{max_new_tokens} tokens.
+  \item One sequence length for the whole batch, so no padding or early stopping per sequence.
+}
+
+\begin{paper}
+Top-$k$ sampling: Fan, Lewis and Dauphin, \emph{Hierarchical Neural Story Generation} (2018). Temperature comes from
+the Boltzmann distribution of physics: $\tau$ is the temperature of a system whose energies are $-z_w$.
+\end{paper}

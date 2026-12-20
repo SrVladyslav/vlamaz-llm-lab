@@ -1,5 +1,6 @@
 import torch
-import torch.nn as nn
+from torch import nn
+
 from src.model.norm import LayerNorm, RMSNorm
 
 

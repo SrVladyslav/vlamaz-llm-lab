@@ -5,10 +5,10 @@ from conftest import tiny_config
 from src.model.attention import ATTENTION_CLASSES, attend, make_attention
 
 VARIANTS = {
-    "mha": dict(attn_type="mha"),
-    "gqa": dict(attn_type="mha", num_key_value_heads=2),
-    "mqa": dict(attn_type="mha", num_key_value_heads=1),
-    "mla": dict(attn_type="mla"),
+    "mha": {"attn_type": "mha"},
+    "gqa": {"attn_type": "mha", "num_key_value_heads": 2},
+    "mqa": {"attn_type": "mha", "num_key_value_heads": 1},
+    "mla": {"attn_type": "mla"},
 }
 
 

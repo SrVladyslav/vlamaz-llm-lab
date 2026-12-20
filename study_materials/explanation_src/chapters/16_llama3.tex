@@ -14,7 +14,7 @@ $\theta=500\,000$, SwiGLU with inner size 14336, RMSNorm and pre-norm as in the 
 \genfig{llama_embed}
 \figcap{As in Gemma, order is introduced later by RoPE.}
 \end{panel}
-\repo{ref_embed}
+\repo{lm_embed}
 
 \subsection{Step 2: queries, and one key and value per group}
 
@@ -66,7 +66,7 @@ matrix product can be done for all heads at once.
 \figcap{Identical in form to the previous model; only where the values came from differs.}
 \end{panel}
 \repo{s_out}
-\repo{ref_pre}
+\repo{layer_pre}
 
 \subsection{Step 6: SwiGLU feed-forward}
 
@@ -88,7 +88,7 @@ best results in Shazeer's comparison. The choice is mostly the habit of each mod
 \fitfig{llama_head}
 \figcap{Llama 3 8B keeps a separate output matrix.}
 \end{panel}
-\repo{ref_head}
+\repo{lm_head}
 
 \subsection{Cost: parameters, compute, memory}
 

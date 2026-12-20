@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import torch
@@ -137,10 +137,12 @@ def main():
             n_gen,
             temperature=0.8,
             top_k=50,
-        )[0, 1:].tolist()  # [0] = the only sequence of the batch; [1:] drops the prompt token
+        )[
+            0, 1:
+        ].tolist()  # [0] = the only sequence of the batch; [1:] drops the prompt token
 
     # ---- build the result ----
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     result = {
         "run_name": tc.run_name,
         # Runs of the same experiment that only differ in the seed share a

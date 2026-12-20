@@ -46,11 +46,34 @@
 \bibitem{llama1} H.~Touvron et al. \emph{LLaMA: Open and Efficient Foundation Language Models}. 2023.
   \url{https://arxiv.org/abs/2302.13971}\\ RMSNorm, pre-norm, SwiGLU and RoPE in the LLaMA family.
 \bibitem{llama3} Llama Team. \emph{The Llama 3 Herd of Models}. 2024. \url{https://arxiv.org/abs/2407.21783}
+\bibitem{kaplan} J.~Kaplan et al. \emph{Scaling Laws for Neural Language Models}. 2020.
+  \url{https://arxiv.org/abs/2001.08361}\\ Counting parameters without the embeddings.
+\bibitem{chinchilla} J.~Hoffmann et al. \emph{Training Compute-Optimal Large Language Models}. 2022.
+  \url{https://arxiv.org/abs/2203.15556}\\ About 20 training tokens per parameter.
+\bibitem{palm} A.~Chowdhery et al. \emph{PaLM: Scaling Language Modeling with Pathways}. 2022.
+  \url{https://arxiv.org/abs/2204.02311}\\ The FLOPs-per-token formula and the MFU (appendix B).
+\bibitem{adam} D.~P.~Kingma, J.~Ba. \emph{Adam: A Method for Stochastic Optimization}. 2014.
+  \url{https://arxiv.org/abs/1412.6980}
+\bibitem{adamw} I.~Loshchilov, F.~Hutter. \emph{Decoupled Weight Decay Regularization}. 2017.
+  \url{https://arxiv.org/abs/1711.05101}\\ AdamW.
+\bibitem{sgdr} I.~Loshchilov, F.~Hutter. \emph{SGDR: Stochastic Gradient Descent with Warm Restarts}. 2016.
+  \url{https://arxiv.org/abs/1608.03983}\\ Cosine decay of the learning rate.
+\bibitem{goyal} P.~Goyal et al. \emph{Accurate, Large Minibatch SGD: Training ImageNet in 1 Hour}. 2017.
+  \url{https://arxiv.org/abs/1706.02677}\\ Linear learning-rate warm-up.
+\bibitem{mixed} P.~Micikevicius et al. \emph{Mixed Precision Training}. 2017. \url{https://arxiv.org/abs/1710.03740}
+\bibitem{clip} R.~Pascanu, T.~Mikolov, Y.~Bengio. \emph{On the difficulty of training recurrent neural networks}.
+  2013. \url{https://arxiv.org/abs/1211.5063}\\ Gradient clipping.
+\bibitem{topk} A.~Fan, M.~Lewis, Y.~Dauphin. \emph{Hierarchical Neural Story Generation}. 2018.
+  \url{https://arxiv.org/abs/1805.04833}\\ Top-$k$ sampling.
+\bibitem{universal} M.~Dehghani, S.~Gouws, O.~Vinyals, J.~Uszkoreit, \L.~Kaiser. \emph{Universal Transformers}. 2018.
+  \url{https://arxiv.org/abs/1807.03819}\\ Reusing the same layers several times (\code{num_loops}).
+\bibitem{tying} O.~Press, L.~Wolf. \emph{Using the Output Embedding to Improve Language Models}. 2017.
+  \url{https://arxiv.org/abs/1608.05859}\\ Weight tying.
 \bibitem{gemma} Gemma Team. \emph{Gemma: Open Models Based on Gemini Research and Technology}. 2024.
   \url{https://arxiv.org/abs/2403.08295}
 \end{thebibliography}
 
-References 1--8 are the papers listed in \texttt{PAPERS.md}; the others were added for this document.
+Most of these papers are also listed in \texttt{PAPERS.md}; the ones marked above were added for this document only.
 
 \subsection*{Where each lives}
 
@@ -65,6 +88,15 @@ File & Contents & Sections\\\midrule
 \texttt{src/model/cache.py} & \texttt{KVCache}, \texttt{cache\_append} & \ref{sec:cache}\\
 \texttt{src/model/norm.py} & \texttt{LayerNorm}, \texttt{RMSNorm} & \ref{sec:norm}\\
 \texttt{src/model/mlp.py} & \texttt{LabMLP}, \texttt{LabGatedMLP}, \texttt{LabSparseMoE} & \ref{sec:mlp}\\
+\texttt{src/model/decoder\_layer.py} & \texttt{LabDecoderLayer} & \ref{sec:assembly}\\
+\texttt{src/model/modeling.py} & \texttt{LabModel}, \texttt{LabForCausalLM}: loss, optimizer, counts, save and load &
+  \ref{sec:assembly}, \ref{sec:training}\\
+\texttt{src/infer/generation.py} & \texttt{generate} & \ref{sec:generation}\\
+\texttt{src/data.py} & tokenizers, \texttt{TokenData} & \ref{sec:training}, \ref{sec:experiments}\\
+\texttt{src/train.py} & learning rate, the training loop & \ref{sec:training}\\
+\texttt{src/evaluate.py} & \texttt{evaluate\_loss}, \texttt{autocast\_ctx} & \ref{sec:training}\\
+\texttt{src/bench.py}, \texttt{src/compare.py} & measuring and comparing runs & \ref{sec:experiments}\\
+\texttt{configs/} & presets and the TinyStories experiment & \ref{sec:experiments}\\
 \bottomrule
 \end{tabular}
 \end{center}
