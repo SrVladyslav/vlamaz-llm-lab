@@ -1,6 +1,6 @@
 """Evaluates a trained run and writes a JSON into benchmarks/results/.
 
-    python scripts/bench.py --run runs/llama --group llama
+    python -m src.bench --run runs/llama --group llama
 
 The JSON is self-contained (config, hardware, commit): any number in the README can be
 traced back to the run that produced it. They are never edited by hand: run the bench again.
@@ -16,11 +16,11 @@ from pathlib import Path
 
 import torch
 
-from config import Config
-from data import TokenData, load_tokenizer
-from evaluate import autocast_ctx, evaluate_loss
-from model import LabForCausalLM
-from utils import git_commit, hardware_info, pick_device, pick_dtype, set_seed
+from src.config import Config
+from src.data import TokenData, load_tokenizer
+from src.evaluate import autocast_ctx, evaluate_loss
+from src.model import LabForCausalLM
+from src.utils import git_commit, hardware_info, pick_device, pick_dtype, set_seed
 
 
 @torch.no_grad()

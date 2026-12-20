@@ -1,8 +1,8 @@
 """
 Trains a model from a YAML file.
 
-    python scripts/train.py --config configs/presets/llama.yaml
-    python scripts/train.py --config configs/presets/llama.yaml --set train.seed=2 train.run_name=llama_s2
+    python -m src.train --config configs/presets/llama.yaml
+    python -m src.train --config configs/presets/llama.yaml --set train.seed=2 train.run_name=llama_s2
 
 Write runs/<run_name>/
     model/config.json + model/model.safetensors (Best checkpoint, HF format: save_pretrained)
@@ -20,11 +20,11 @@ from pathlib import Path
 
 import torch
 
-from config import load_config
-from data import TokenData
-from evaluate import autocast_ctx, evaluate_loss
-from model import LabForCausalLM
-from utils import hardware_info, pick_device, pick_dtype, set_seed
+from src.config import load_config
+from src.data import TokenData
+from src.evaluate import autocast_ctx, evaluate_loss
+from src.model import LabForCausalLM
+from src.utils import hardware_info, pick_device, pick_dtype, set_seed
 
 
 def lr_at(it: int, tc) -> float:
@@ -167,7 +167,7 @@ def main():
         model.num_parameters(exclude_embeddings=True),
     )
     print(
-        f"params: {n_params / 1e6:.2f}M total, {n_ne / 1e6:.2f}M sin embeddings | device={device} dtype={dtype}"
+        f"params: {n_params / 1e6:.2f}M total, {n_ne / 1e6:.2f}M without embeddings | device={device} dtype={dtype}"
     )
     # AdamW with weight decay only on the matrices (see `configure_optimizer`
     # in src/model/modeling.py for the why).
@@ -329,7 +329,7 @@ def main():
         "config": cfg.to_dict(),
     }
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
-    print(f"fin: mejor val_loss {best:.4f}, {tok_s:,.0f} tok/s -> {run_dir}")
+    print(f"END: best val_loss {best:.4f}, {tok_s:,.0f} tok/s -> {run_dir}")
 
 
 if __name__ == "__main__":

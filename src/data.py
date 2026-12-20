@@ -51,7 +51,7 @@ class TiktokenTokenizer:
 
 def load_tokenizer(meta: dict):
     if meta["tokenizer"] == "char":
-        return CharTokenizer(meta["char"])
+        return CharTokenizer(meta["chars"])
 
     return TiktokenTokenizer(meta["tokenizer"].removeprefix("tiktoken:"))
 
@@ -150,7 +150,7 @@ class TokenData:
         self.dir = Path(data_dir) / dataset
         if not (self.dir / "meta.json").exists():
             raise FileNotFoundError(
-                f"No existe {self.dir}/meta.json. Execute: python -m llmlab.data {dataset}"
+                f"No existe {self.dir}/meta.json. Execute: python -m src.data {dataset}"
             )
         self.meta = json.loads((self.dir / "meta.json").read_text())
 

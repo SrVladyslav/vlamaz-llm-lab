@@ -36,8 +36,8 @@ jobs:
       - name: End-to-end smoke test (llama preset, 50 steps)
         run: |
           python -m src.data shakespeare_char
-          python scripts/train.py --config configs/presets/llama.yaml \
+          python -m src.train --config configs/presets/llama.yaml \
             --set train.max_iters=50 train.eval_interval=25 train.eval_batches=5 \
                   model.num_hidden_layers=2 train.run_name=ci_smoke
-          python scripts/bench.py --run runs/ci_smoke --gen-tokens 20 --out-dir /tmp/ci_results
-          python scripts/compare.py --results-dir /tmp/ci_results
+          python -m src.bench --run runs/ci_smoke --gen-tokens 20 --out-dir /tmp/ci_results
+          python -m src.compare --results-dir /tmp/ci_results

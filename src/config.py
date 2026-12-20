@@ -96,6 +96,7 @@ class TrainConfig:
     data_dir: str = "data"
     out_dir: str = "runs"
     seed: int = 1337
+    eval_seed: int = 1234  # Fixes the validation windows, so all runs are compared on the same tokens
     device: str = "auto"  # "auto" | "cuda" | "cpu" | "mps"
     dtype: str = "auto"  # "auto" -> bf16 for RTX 3060
     compile: bool = False  # torch.compile: only on Linux/WSL2
