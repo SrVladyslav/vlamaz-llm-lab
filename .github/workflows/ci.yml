@@ -20,7 +20,7 @@ jobs:
           cache: pip
 
       - name: Install CPU PyTorch (much lighter than the CUDA build)
-        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+        run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
       - name: Install the package
         run: pip install -e . --group dev

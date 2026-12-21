@@ -5,9 +5,9 @@ import pytest
 import torch
 
 transformers = pytest.importorskip("transformers")
-from transformers import LlamaConfig, LlamaForCausalLM  # noqa: E402
+from transformers import LlamaConfig, LlamaForCausalLM
 
-from src.hugging_face_load_test import config_from_hf, from_hf_llama  # noqa: E402
+from src.hugging_face_load_test import config_from_hf, from_hf_llama
 
 
 def tiny_llama(n_kv=2, tie=True):
