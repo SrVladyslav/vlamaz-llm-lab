@@ -1,0 +1,342 @@
+\input{generated/finetune_numbers}
+\section{Fine-tuning with LoRA: \texttt{lora.py}}
+\label{sec:finetune}
+
+\subsection{The problem: teaching a trained model something new}
+
+Pretraining produces a general model. \textbf{Fine-tuning} is more training, on the data of one task: the same
+loop as in Section~\ref{sec:training}, started from trained weights instead of random ones. The obvious way is to
+train every weight. That has two costs.
+
+\textbf{Memory.} For each trained weight the machine holds four numbers: the weight, its gradient, and the two
+moments that AdamW keeps (a running average of the gradient, and one of its square).
+\begin{panel}
+\fitfig{ft_memory}
+\figcap{Llama 3 8B. Above: all weights trained, all four numbers in fp32. Below: the weights stay frozen in bf16
+and only the small matrices of LoRA ($r=8$ on all seven matrices of every layer, \ftLlamaLora{} million numbers,
+\ftLlamaRatio{} times fewer) have gradients and moments. The memory of the activations is not drawn.}
+\end{panel}
+
+\textbf{Storage.} After full fine-tuning you own a complete new copy of the model. Ten tasks are ten copies.
+
+\subsection{What should be trained?}
+
+\begin{panel}
+\fitfig{ft_choices}
+\figcap{Three answers. Red is trained, blue is frozen. In this repository's models the embeddings and the output
+head are one matrix (Section~\ref{sec:assembly}), so ``head only'' trains both ends at once.}
+\end{panel}
+
+\begin{itemize}
+  \item \textbf{Head only.} Cheap, but nothing inside the model can change.
+  \item \textbf{Everything.} Most flexible, most expensive.
+  \item \textbf{LoRA.} Freeze everything, and give the matrices inside the layers a small trainable
+        \emph{correction}. That is the rest of this chapter.
+\end{itemize}
+
+\subsection{The idea: a correction made of two thin matrices}
+
+A linear layer computes $y=Wx$, with $W$ of size $m\times n$ ($n$ inputs, $m$ outputs). Fine-tuning changes it to
+$(W+\Delta W)\,x$. LoRA~\cite{lora} does not learn $\Delta W$ directly. It builds it from two small matrices:
+\[
+  W' \;=\; W + \underbrace{\frac{\alpha}{r}\,B\,A}_{\Delta W},
+  \qquad A\in\mathbb R^{r\times n},\quad B\in\mathbb R^{m\times r},\quad r\ll m,n .
+\]
+$W$ is frozen; $A$ and $B$ are trained. $r$ is the \textbf{rank} and $\alpha$ a fixed number that sets the size of
+the correction.
+
+\subsubsection*{A thin matrix squeezes space}
+
+Read $BA\,x$ from right to left. $A$ takes a vector of $n$ numbers down to $r$ numbers. $B$ takes those $r$ numbers
+back up to $m$. With $n=m=2$ and $r=1$ you can see it happen:
+\begin{panel}
+\fitfig{ft_squeeze}
+\figcap{$A$ flattens the whole plane onto a number line. $B$ places that line back into the plane. Whatever goes in,
+everything that comes out lies on one line: the line of the column of $B$.}
+\end{panel}
+
+\begin{why}[What ``rank \texorpdfstring{$r$}{r}'' means]
+The output of $BA$ can only point in $r$ directions, the columns of $B$. A rank-$r$ correction can push the output
+of a layer in $r$ ways and no others. That is the restriction that makes it cheap. The bet is that adapting a
+model needs few new directions.
+\end{why}
+
+\subsubsection*{The same thing as \texorpdfstring{$r$}{r} questions and answers}
+
+Matrix multiplication can be read column by row. If $b_k$ is column $k$ of $B$ and $a_k$ is row $k$ of $A$:
+\[
+  BA=\sum_{k=1}^{r} b_k\,a_k
+  \qquad\Longrightarrow\qquad
+  BA\,x=\sum_{k=1}^{r} \underbrace{(a_k\cdot x)}_{\text{one number: a question}}\;
+  \underbrace{b_k}_{\text{a vector: the answer}} .
+\]
+Each row of $A$ asks \emph{``how much does the input look like me?''}, and that amount of its column of $B$ is added
+to the output.
+\begin{panel}
+\fitfig{ft_outer}
+\figcap{Two rank-1 matrices add up to $BA$. Here $B$ is $3\times2$ and $A$ is $2\times4$.}
+\end{panel}
+
+\subsubsection*{How many numbers}
+
+$W$ has $mn$ numbers. $A$ and $B$ together have $rn+mr=r(m+n)$.
+\begin{panel}
+\fitfig{ft_sizes}
+\figcap{The area of each rectangle is how many numbers it holds.}
+\end{panel}
+The saving factor is $\dfrac{mn}{r(m+n)}$. For a square matrix it is $\dfrac{n}{2r}$: with $n=4096$ and $r=8$,
+256 times fewer. In a narrow model the same $r$ saves much less, and for $r\ge n/2$ nothing is saved at all.
+
+\subsection{The forward pass, by hand}
+
+The frozen path and the correction are computed separately and added: $y=Wx+\frac\alpha r\,B(Ax)$. Here $n=4$,
+$m=3$, $r=2$ and $\alpha=4$, so $\alpha/r=2$. The figure uses column vectors; \code{nn.Linear} uses rows, which is
+the same computation transposed: $y=xW^{\top}+\frac\alpha r\,(xA^{\top})B^{\top}$.
+\begin{panel}
+\fitfig{ft_worked}
+\figcap{Down to $r$ numbers, up to $m$, scaled, and added to what the frozen matrix gives. The script behind this
+document checks that \code{LoRALinear} returns exactly this $y$.}
+\end{panel}
+
+\subsubsection*{Why the brackets matter}
+
+$(BA)x$ and $B(Ax)$ give the same result but not for the same price. For $n=m=4096$, $r=8$, per token:
+\begin{center}\small
+\begin{tabular}{lrr}
+\toprule Computation & multiplications & compared with $Wx$\\\midrule
+$Wx$, the frozen layer & $mn=16\,777\,216$ & 100\%\\
+$B(Ax)$, what the code does & $r(n+m)=65\,536$ & 0.4\%\\
+$(BA)x$, building $BA$ first & $mnr+mn=150\,994\,944$ & 900\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+The frozen product is still computed, so during training LoRA saves \emph{memory}, not arithmetic in the forward
+pass. It adds less than 1\% to it.
+
+\subsection{Where to start: \texorpdfstring{$B=0$}{B = 0} and \texorpdfstring{$A$}{A} random}
+
+At the first step the model must be exactly the pretrained one, so the correction must be zero. It is enough that
+\emph{one} of the two matrices is zero. Which, and why not both? Differentiate. Call
+$g=\partial\mathcal L/\partial y$ the gradient that arrives at the output, and $s=\alpha/r$. Then
+\[
+  dy = s\,(dB\,Ax + B\,dA\,x)
+  \qquad\Longrightarrow\qquad
+  \boxed{\;\frac{\partial\mathcal L}{\partial B}=s\,g\,(Ax)^{\top},\qquad
+  \frac{\partial\mathcal L}{\partial A}=s\,B^{\top}g\,x^{\top}\;}
+\]
+The gradient of $A$ is multiplied by $B$, and the gradient of $B$ by $Ax$. Three starting points, measured with
+autograd on a $3\times4$ layer:
+\begin{center}\small\input{generated/ft_gradients.tex}\end{center}
+\begin{why}[Why this start]
+\begin{itemize}[leftmargin=*]
+  \item With $B=0$ the output is untouched. $A$ gets no gradient at the first step, but $B$ does; once $B$ has
+        moved, $A$ gets one too.
+  \item With \emph{both} zero, $Ax=0$ and $B=0$: both gradients are zero, forever. Nothing would ever be learned.
+  \item With both random the model is damaged before training starts.
+\end{itemize}
+\end{why}
+
+The code draws $A$ with \code{kaiming_uniform_(a=sqrt(5))}, as PEFT and \code{nn.Linear} do. With these arguments
+the formula reduces to a uniform draw in $[-1/\sqrt n,\ 1/\sqrt n]$.
+
+\textbf{Why divide by $r$.} The correction is a sum of $r$ pieces. Dividing by $r$ keeps its size more similar
+when $r$ changes, so other settings need less retuning; it is a practical rule, not an exact one. With the default
+$\alpha=16$, $r=8$ the factor is 2, and with $r=64$ it is $0.25$.
+
+\subsection{Merging: after training the extra cost disappears}
+
+Two matrix products that are added are one matrix product:
+\[
+  Wx+s\,B(Ax)=\underbrace{(W+sBA)}_{W'}\,x .
+\]
+\begin{panel}
+\fitfig{ft_merge}
+\figcap{The example above, merged into one matrix of the original shape.}
+\end{panel}
+The merged model is an ordinary model: same shapes, same speed, same key names. You can also keep $W$ once and
+one pair $(A,B)$ per task, and merge the one you need.
+
+\subsection{The code, line by line}
+
+\repo{lora_init}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{5.2cm}X@{}}
+\toprule Command & What it does, and why\\\midrule
+\code{self.base = base} & Keeps the original layer inside. $W$ is not copied. Its key becomes
+\code{<name>.base.weight}.\\
+\code{requires_grad_(False)} & Freezes $W$ (and the bias): no gradient is stored and the optimizer skips it.\\
+\code{lora_alpha / r} & The fixed factor $s$. It is not a parameter.\\
+\code{torch.empty(r, in_features)} & Reserves $A$. Its values come from the init two lines later.\\
+\code{torch.zeros(out_features, r)} & $B=0$: the model starts unchanged.\\
+\code{nn.Dropout(lora_dropout)} & Regularizes the small path only; the frozen path sees the clean input.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\repo{lora_forward}
+\code{x @ self.lora_A.T} is evaluated first, giving $r$ numbers per token, and only then \code{@ self.lora_B.T}
+brings them back to the output size. This left-to-right order is the cheap bracketing of the table above.
+
+\repo{lora_merged}
+A new \code{nn.Linear} of the same shape receives $W+s\,BA$. \code{self.lora_B @ self.lora_A} is
+$(m\times r)(r\times n)=m\times n$. The new layer is trainable again, which is why it is meant for inference.
+
+\repo{apply_lora}
+First everything is frozen, then the chosen layers are wrapped. A module can only replace its \emph{direct}
+children, so the loop visits every module and looks at its children; \code{list(...)} takes a snapshot because the
+tree changes while it is walked. The name must match exactly. The default, \code{q_proj} and \code{v_proj}, is
+what PEFT picks for Llama.
+
+\repo{merge_lora}
+\repo{count_trainable}
+The same walk in reverse, and the count used by the tests and by the table below.
+
+\subsection{Measured: teaching the model to write in capitals}
+
+\textbf{The task.} The model of \texttt{runs/llama} (4 layers, width 128, \ftParams{} parameters) was trained on
+Tiny Shakespeare. The new data is the same text in capitals: the same 65 characters, but a use of them the model
+has rarely seen. It is a toy task, chosen because it needs no download and the change is easy to understand.
+
+\textbf{The recipe.} For every method: 200 steps of 32 windows of 128 characters, AdamW with a learning rate of
+$10^{-3}$ and no weight decay, gradients clipped to norm 1, the same seed and the same batches. The loss is
+measured on 50 fixed validation batches of each text. ``All seven'' means \code{q_proj}, \code{k_proj},
+\code{v_proj}, \code{o_proj}, \code{gate_proj}, \code{up_proj} and \code{down_proj}, with $\alpha=2r$ so that only
+the rank changes.
+\begin{center}\small\input{generated/ft_results.tex}\end{center}
+\begin{panel}
+\fitfig{ft_scatter}
+\figcap{Loss on the new text against the number of trained values. The green line joins LoRA on all seven
+matrices with $r=1,2,4,8,16$.}
+\end{panel}
+
+\begin{why}[How to read these numbers]
+\begin{itemize}[leftmargin=*]
+  \item \textbf{The untouched model is worse than guessing} on capitals: \ftBaseNew{} against $\ln 65=4.17$. It is
+        confidently wrong.
+  \item \textbf{Full fine-tuning is best} (\ftNewFull). More rank brings LoRA closer to it, from \ftNewOne{} at
+        $r=1$ to \ftNewSixteen{} at $r=16$, with about a fifth of the numbers or fewer.
+  \item \textbf{Where you put the rank matters as much as its size.} $r=1$ on all seven matrices
+        (\ftCountOne{} numbers, loss \ftNewOne) beats $r=8$ on \code{q_proj} and \code{v_proj} alone
+        (\ftCountQv{} numbers, loss \ftNewQv).
+  \item \textbf{Head only is a strong baseline here} (\ftNewHead{} with \ftCountHead{} numbers). Capitals mostly
+        change \emph{which characters} come in and go out, and the head, tied to the embeddings, controls exactly
+        that. On a task that needs new behaviour inside the model, expect less from it.
+\end{itemize}
+\end{why}
+
+\subsubsection*{Forgetting}
+
+\begin{panel}
+\fitfig{ft_forget}
+\figcap{Both losses for every method. The dashed line is the loss on normal text before fine-tuning.}
+\end{panel}
+Every method forgets: with only capitals to learn from, normal text gets much worse. Full fine-tuning forgets the
+most (\ftOldFull). The order among the other methods is not clear from one seed.
+
+\begin{why}[What LoRA really protects]
+LoRA does not stop forgetting \emph{while the correction is switched on}. What it guarantees is that $W$ was never
+modified: remove the correction and the loss on normal text is \ftBaseOld{} again, exactly. After full
+fine-tuning the only way back is a saved copy.
+\end{why}
+
+\subsubsection*{Does it depend on the steps and the learning rate?}
+
+Loss on the capitals in four settings; the first column is the table above.
+\begin{center}\small\input{generated/ft_robust.tex}\end{center}
+In all four, $r=8$ on all seven beats $r=1$, which beats $r=8$ on \code{q_proj} and \code{v_proj}; full
+fine-tuning is best or level. At the small learning rate LoRA lags far behind: it moves slower per step. With four
+times the steps, head only catches up with $r=8$.
+
+\begin{careful}[How much this shows]
+One seed, one tiny model, one artificial task. In a model of width 128, $r=8$ is already a sixteenth of the width,
+so LoRA trains \ftShareEight\% of the numbers; in Llama 3 8B the same $r=8$ is 0.26\%. A run on the CPU gives slightly different numbers,
+most visibly for the loss on normal text.
+\end{careful}
+
+\subsection{Why a low rank can be enough}
+
+Take the fully fine-tuned model and look at what changed: $\Delta W=W_{\text{after}}-W_{\text{before}}$. Is that
+change simple? The tool is the \textbf{singular value decomposition}, which writes any matrix as a sum of rank-1
+pieces, strongest first:
+\[
+  \Delta W=\sum_{k}\sigma_k\,u_k v_k^{\top},\qquad \sigma_1\ge\sigma_2\ge\dots\ge0 .
+\]
+Keeping the first $k$ pieces gives the best rank-$k$ approximation there is (Eckart--Young), and the share of the
+squared size it holds is $\sum_{i\le k}\sigma_i^2\big/\sum_i\sigma_i^2$.
+\begin{panel}
+\fitfig{ft_spectrum}
+\figcap{The updates of full fine-tuning, averaged over the 4 layers. A matrix of random numbers is the reference:
+it has no preferred directions.}
+\end{panel}
+Share in percent (in brackets: a random matrix of the same shape):
+\begin{center}\footnotesize\input{generated/ft_spectrum_table.tex}\end{center}
+The updates are clearly more concentrated than noise, most of all in \code{q_proj} (rank 8 holds \ftQEight\%). In
+the MLP the concentration is weaker (\code{down_proj}: \ftDownEight\% at rank 8). ``Low rank'' is a tendency here,
+not an exact property.
+
+\textbf{The test that counts is the loss.} Cut every update of the fully fine-tuned model down to rank $k$ and
+measure again:
+\begin{panel}
+\fitfig{ft_truncate}
+\figcap{Bars: the full update, truncated. The embeddings and norms keep the changes of full fine-tuning. Dots:
+LoRA trained with that rank.}
+\end{panel}
+\begin{why}[Two things to take away]
+\begin{itemize}[leftmargin=*]
+  \item A moderate rank is enough: $k=32$ of 128 gives \ftCutThirtyTwo, against \ftNewFull{} for the whole update.
+        With no matrix update at all ($k=0$) the loss is \ftCutZero: the new behaviour depends on the matrices.
+  \item At small ranks, \textbf{training with rank $k$ beats cutting down to rank $k$} (at $k=8$: \ftNewEight{}
+        against \ftCutEight). Truncation keeps what is closest to the full update; LoRA looks for what lowers the
+        loss.
+\end{itemize}
+\end{why}
+
+\subsection{Where this fits among the real methods}
+
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.2cm}p{5.3cm}X X@{}}
+\toprule Method & What is trained & Good & Bad\\\midrule
+Full fine-tuning & Every weight & Most flexible & Four numbers per weight; a full copy per task\\
+Head only & The output layer & Cheapest and simplest & The inside of the model cannot change\\
+Adapters \cite{adapters} & Small new layers between the existing ones & Few parameters, one set per task &
+Cannot be merged: extra cost at inference\\
+Prefix tuning \cite{prefix} & Extra vectors seen by the attention, like a learned prompt & Weights untouched &
+The prefix takes up context and compute\\
+LoRA \cite{lora} & $A$ and $B$ next to chosen matrices & Small, mergeable, swappable & Limited to low-rank
+changes\\
+QLoRA \cite{qlora} & LoRA on a base kept frozen in 4-bit NF4 (Section~\ref{sec:quant}) & Fine-tunes large models
+on one GPU & Slower steps; the base is approximate\\
+DoRA \cite{dora} & Splits $W$ into length and direction; LoRA changes the direction & Often closer to full
+fine-tuning & A little more computation and memory\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\proscons{
+  \item Gradients and optimizer state only for $r(m+n)$ numbers per matrix.
+  \item A task is a small set of $A$ and $B$; the base model is shared and never modified.
+  \item After merging, inference costs exactly what it did before.
+  \item The starting model is unchanged, because $B=0$.
+}{
+  \item Only low-rank changes; a task far from pretraining may need more.
+  \item New choices to make: $r$, $\alpha$ and which layers.
+  \item The frozen weights and the activations still need their memory.
+  \item Unmerged, each wrapped layer does two extra products.
+}
+
+\begin{careful}[Limits of this implementation]
+\begin{itemize}[leftmargin=*]
+  \item $A$ and $B$ are created on the CPU in fp32: call \code{apply_lora} before \code{model.to(device)}, and with
+        a bf16 base run under autocast.
+  \item \code{QuantLinear} is not an \code{nn.Linear}, so LoRA cannot be put on a quantized model: there is no
+        QLoRA here.
+  \item Nothing saves or loads $A$ and $B$ alone; the whole \code{state_dict} is what there is.
+  \item \code{merged} gives the new layer \code{requires_grad=True}.
+\end{itemize}
+\end{careful}
+
+\begin{paper}
+LoRA: Hu et al.\ \cite{lora}. The observation that fine-tuning needs surprisingly few degrees of freedom:
+Aghajanyan et al.\ \cite{intrinsic}. Alternatives: adapters \cite{adapters}, prefix tuning \cite{prefix}, DoRA
+\cite{dora}; with a quantized base, QLoRA \cite{qlora}.
+\end{paper}

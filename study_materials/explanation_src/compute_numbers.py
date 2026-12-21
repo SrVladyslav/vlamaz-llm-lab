@@ -616,13 +616,17 @@ print("RoPE past max_len silently reuses the last angle:", silent)
 # ---------------------------------------------------------------- the MLP, the four models, the code listings
 import code_listings
 import diagrams
+import finetune_figures
 import mlp_figures
 import model_figures
+import quant_figures
 import training_figures
 
 mlp_figures.run(X, WORDS)
 model_figures.run(WORDS)
 training_figures.run()
+quant_figures.run()
+finetune_figures.run()
 diagrams.run()
 print(code_listings.write_listings(), "code listings copied from src/")
 print("All checks passed. Figures written to", OUT)

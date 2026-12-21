@@ -1,0 +1,9 @@
+\begin{tabular}{lcccc}\toprule
+steps & 200 & 200 & 200 & 800\\
+learning rate & $1\cdot10^{-3}$ & $3\cdot10^{-4}$ & $3\cdot10^{-3}$ & $1\cdot10^{-3}$\\\midrule
+output head only & 2.260 & 2.581 & 2.074 & 1.779\\
+LoRA $r{=}8$ on \code{q_proj}, \code{v_proj} & 2.292 & 2.513 & 2.181 & 2.125\\
+LoRA $r{=}1$ on all seven & 2.168 & 2.427 & 2.084 & 2.021\\
+LoRA $r{=}8$ on all seven & 1.951 & 2.101 & 1.851 & 1.769\\
+full fine-tuning & 1.726 & 1.787 & 1.836 & 1.571\\
+\bottomrule\end{tabular}

@@ -9,7 +9,9 @@ the next token is predicted. Inside, a Transformer alternates two operations on 
 \end{itemize}
 
 Around them sit positional information (who comes first), normalization (keeping numbers in a healthy range)
-and, at generation time, a cache (not redoing work).
+and, at generation time, a cache (not redoing work). After training, the
+weights can be stored with fewer bits (\emph{quantization}, Section~\ref{sec:quant}), or adapted to a new task
+by training a few small extra matrices (\emph{fine-tuning with LoRA}, Section~\ref{sec:finetune}).
 
 \begin{panel}
 \begin{tikzpicture}[x=1cm,y=1cm,

@@ -23,7 +23,7 @@ answers it, and about how to avoid fooling yourself with the answer.
 \code{bench.py} & Loads the best checkpoint, re-measures the validation loss on the \emph{same} fixed windows,
   times generation with and without the KV cache, samples a text, and writes one JSON that holds the config, the
   hardware and the git commit of the code that made it.\\
-\code{compare.py} & Groups the JSONs by experiment, averages the seeds, and prints one markdown table, best first.\\
+\code{compare.py} & Groups the JSONs by experiment, averages the seeds, and prints one table (markdown with \code{--markdown}), best first.\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -31,10 +31,9 @@ The JSON is self-contained on purpose: every number in a README can be traced to
 produced it, and results are measured again rather than edited by hand.
 
 \begin{careful}[State of the code]
-Besides the missing glue described in Section~\ref{sec:training}, the folders disagree: \texttt{bench.py} and
-\texttt{compare.py} use \code{benchmarks/results} by default, while \texttt{benchmarks/README.md} speaks of
-\texttt{results/}; and several docstrings and the CI file mention \code{scripts/train.py} and \code{llmlab}, which
-are not in the repository.
+The folders disagree: \texttt{bench.py} and \texttt{compare.py} use \code{benchmarks/results} by default, while
+\texttt{benchmarks/README.md} speaks of \texttt{results/}; and \texttt{papers/TEMPLATE.md} still names
+\code{src/llmlab}, which is not in the repository.
 \end{careful}
 
 \subsection{Four presets: same size, different blocks}
@@ -52,11 +51,6 @@ Reading the table:
         parameters of 2 (about half) and a cache of \presetMlaKv{} bytes per token instead of 1\,024. It is MLA plus
         looping, not DeepSeek-V2's mixture of experts: its \code{mlp_type} is \code{gated}.
 \end{itemize}
-\begin{careful}[A copy-paste to fix before running]
-\texttt{deepseek.yaml} has \code{run_name: llama}, the same as the \code{llama} preset. Runs of both would write to
-the same folder \code{runs/llama} unless \code{train.run_name} is overridden.
-\end{careful}
-
 \subsection{The real experiment: a small Llama on TinyStories}
 
 \texttt{configs/experiments/tinystories\_llama.yaml} is the run meant for the RTX 3060. Numbers computed from it:
@@ -135,8 +129,6 @@ metrics collected for each run:
 On every push the CI file runs \code{ruff} (lint and format), the tests, and an end-to-end smoke test (data, train,
 bench, compare with a tiny model on the CPU). The tests build all $4\times5\times2\times2\times3=240$ combinations of
 attention, positions, norm, norm position and MLP, so a block that stops fitting the others is caught at once.
-The smoke test still names the earlier layout of the repository (\code{llmlab}, \code{scripts/}), and the workflow
-installs Python 3.12 while \texttt{pyproject.toml} asks for 3.13 or later.
 
 \begin{paper}
 Kaplan et al., \emph{Scaling Laws for Neural Language Models} (2020), for the non-embedding parameter count.

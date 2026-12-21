@@ -29,6 +29,8 @@ EVAL = "src/evaluate.py"
 DATA = "src/data.py"
 COMPARE = "src/compare.py"
 CONFIG = "src/config.py"
+QUANT = "src/quant/quantize.py"
+LORA = "src/finetune/lora.py"
 
 
 def code_lines(source: str) -> dict[int, str]:
@@ -279,12 +281,21 @@ def write_listings() -> int:
         ("optimizer", MODEL, "LabForCausalLM.configure_optimizer"),
         ("flops", MODEL, "LabForCausalLM.flops_per_token"),
         ("generate", GEN, "generate"),
-        (
-            "generate_pick",
-            GEN,
-            "generate",
-            ("if do_sample:", "next_id = logits.argmax("),
-        ),
+        ("generate_pick", GEN, "sample_next_token"),
+        # quantization
+        ("quantize_weight", QUANT, "quantize_weight"),
+        ("dequantize_weight", QUANT, "dequantize_weight"),
+        ("quant_init", QUANT, "QuantLinear.__init__"),
+        ("quant_forward", QUANT, "QuantLinear.forward"),
+        ("quantize_model", QUANT, "quantize_model"),
+        ("quant_size", QUANT, "model_size_bytes"),
+        # fine-tuning
+        ("lora_init", LORA, "LoRALinear.__init__"),
+        ("lora_forward", LORA, "LoRALinear.forward"),
+        ("lora_merged", LORA, "LoRALinear.merged"),
+        ("apply_lora", LORA, "apply_lora"),
+        ("merge_lora", LORA, "merge_lora"),
+        ("count_trainable", LORA, "count_trainable"),
         ("train_config", CONFIG, "TrainConfig"),
         ("compare_fmt", COMPARE, "fmt"),
     ]

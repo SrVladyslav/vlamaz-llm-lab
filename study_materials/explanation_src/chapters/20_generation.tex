@@ -16,7 +16,7 @@ gradients switched off.
 \end{enumerate}
 \repo{generate}
 With \code{use_cache=True} the prompt goes in once, at step 0, and from then on only the last token
-(\code{ids[:, -1:]}): the keys and values of the earlier ones are in the cache (Section~\ref{sec:cache}). The
+(\code{step_input = nxt}): the keys and values of the earlier ones are in the cache (Section~\ref{sec:cache}). The
 model reads the position of the new token from \code{cache.seq_len}.
 
 \textbf{What the cache saves, counted.} The script behind this document hooks into the model and counts how many
@@ -32,7 +32,7 @@ Without the cache the total is $1+2+\dots+n=\frac{n(n+1)}2$; with it, $n$. This 
 
 \subsection{Choosing the next word}
 
-Let $z\in\mathbb R^V$ be the logits of the last position. Four rules are in the code:
+Let $z\in\mathbb R^V$ be the logits of the last position. Five rules are in \code{sample_next_token}:
 
 \begin{center}\small
 \begin{tabular}{lll}
@@ -41,6 +41,7 @@ greedy (\code{do_sample=False}) & $\arg\max_w z_w$ & no\\
 sampling & draw from $\mathrm{softmax}(z/\tau)$ & yes\\
 temperature $\tau$ & divide the logits by $\tau$ before the softmax & --\\
 top-$k$ & keep the $k$ largest logits, send the rest to $-\infty$ & --\\
+top-$p$ & keep the most likely words that together reach probability $p$ & --\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -69,8 +70,8 @@ the surviving probabilities and just renormalizes them.
   \item \code{bench.py} uses greedy decoding for speed (so both timings generate the same text) and sampling,
         with $\tau=0.8$ and $k=50$, for the text sample.
 }{
-  \item No top-$p$ (nucleus) sampling, no repetition penalty, no beam search.
-  \item No stop token: it always generates \code{max_new_tokens} tokens.
+  \item No repetition penalty, no beam search.
+  \item \code{eos_token_id} stops only when every sequence of the batch produces it in the same step.
   \item One sequence length for the whole batch, so no padding or early stopping per sequence.
 }
 

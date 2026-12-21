@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.25 (MiKTeX 23.12) (preloaded format=pdflatex 2024.1.22)  20 DEC 2026 21:32
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (MiKTeX 23.12) (preloaded format=pdflatex 2024.1.22)  21 DEC 2026 18:29
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -1180,7 +1180,7 @@ LaTeX Font Info:    Trying to load font information for TS1+lmr on input line 7
 File: ts1lmr.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 )
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <5> on input line 22.
+(Font)              <5> on input line 24.
 
 (generated/embeddings.tex
 LaTeX Font Info:    External font `lmex10' loaded for size
@@ -1551,16 +1551,16 @@ eek.tex) [76])
 (generated/code_get_batch.tex
 \openout6 = `explanation.listing'.
 
- (explanation.listing) [80])
+ (explanation.listing))
 (generated/code_fixed_val.tex
 \openout6 = `explanation.listing'.
 
- (explanation.listing)) (generated/tr_shift.tex)
-(generated/code_lm_loss.tex
+ (explanation.listing) [80])
+(generated/tr_shift.tex) (generated/code_lm_loss.tex
 \openout6 = `explanation.listing'.
 
- (explanation.listing) [81])
-(generated/tr_loss_units.tex) (generated/code_eval_loss.tex
+ (explanation.listing)
+[81]) (generated/tr_loss_units.tex) (generated/code_eval_loss.tex
 \openout6 = `explanation.listing'.
 
 
@@ -1572,100 +1572,196 @@ eek.tex) [76])
 [83] (generated/code_lr_at.tex
 \openout6 = `explanation.listing'.
 
- (explanation.listing)) [84]
-(generated/tr_accum.tex) (generated/code_train_step.tex
+ (explanation.listing)) (generated/tr_accum.tex)
+(generated/code_train_step.tex
 \openout6 = `explanation.listing'.
 
- (explanation.listing))
+ (explanation.listing) [84])
 (generated/code_autocast.tex
 \openout6 = `explanation.listing'.
 
- (explanation.listing)) [85]
-(generated/code_flops.tex
-\openout6 = `explanation.listing'.
-
- (explanation.listing)) [86])
-(chapters/20_generation.tex (generated/code_generate.tex
-\openout6 = `explanation.listing'.
-
- (explanation.listing)
-[87]) (generated/tr_cache_cost.tex) (generated/code_generate_pick.tex
+ (explanation.listing)) (generated/code_flops.tex
 \openout6 = `explanation.listing'.
 
 
-(explanation.listing) [88]) (generated/tr_sampling.tex)
-Overfull \hbox (18.04095pt too wide) in paragraph at lines 93--57
+(explanation.listing) [85])) (chapters/20_generation.tex [86]
+(generated/code_generate.tex
+\openout6 = `explanation.listing'.
+
+ (explanation.listing))
+(generated/tr_cache_cost.tex) [87] (generated/code_generate_pick.tex
+\openout6 = `explanation.listing'.
+
+
+(explanation.listing)) (generated/tr_sampling.tex)
+Overfull \hbox (18.04095pt too wide) in paragraph at lines 93--58
  [][] 
  []
 
-
-Underfull \hbox (badness 5403) in paragraph at lines 75--75
-[]\T1/lmr/m/n/10 (+20) No stop to-ken: it al-ways gen-er-ates
- []
-
-) (chapters/21_experiments.tex [89] (generated/tr_pipeline.tex)
+[88]) (chapters/21_experiments.tex (generated/tr_pipeline.tex) [89]
 (generated/tr_presets.tex) [90] (generated/tr_ablation.tex) [91]
 (generated/code_compare_fmt.tex
 \openout6 = `explanation.listing'.
 
- (explanation.listing)) [92])
-(chapters/22_references.tex [93] [94]
-Overfull \hbox (29.13202pt too wide) in paragraph at lines 81--102
+ (explanation.listing)))
+(chapters/22_quantization.tex (generated/quant_numbers.tex) [92]
+(generated/q_memory.tex) (generated/q_numberline.tex) [93]
+(generated/q_worked.tex) (generated/q_dot.tex) (generated/q_sawtooth.tex)
+[94] (generated/q_bits.tex) [95] (generated/q_outlier.tex)
+(generated/q_padding.tex) (generated/q_packing.tex) [96]
+(generated/code_quantize_weight.tex
+\openout6 = `explanation.listing'.
+
+ (explanation.listing))
+Underfull \hbox (badness 10000) in paragraph at lines 188--188
+[]|\T1/lmtt/m/n/10 .reshape(out_f, n_groups,
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 188--188
+[]|\T1/lmtt/m/n/10 .abs().amax(dim=-1,
+ []
+
+(generated/code_dequantize_weight.tex
+\openout6 = `explanation.listing'.
+
+ (explanation.listing) [97])
+(generated/code_quant_init.tex
+\openout6 = `explanation.listing'.
+
+ (explanation.listing))
+Underfull \hbox (badness 10000) in paragraph at lines 207--207
+[]|\T1/lmtt/m/n/10 register_buffer("qweight",
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 207--207
+[]|\T1/lmtt/m/n/10 nn.Parameter(...,
+ []
+
+(generated/code_quant_forward.tex
+\openout6 = `explanation.listing'.
+
+ (explanation.listing))
+(generated/q_forward.tex) [98] (generated/code_quantize_model.tex
+\openout6 = `explanation.listing'.
+
+
+(explanation.listing)) (generated/q_layers.tex) (generated/code_quant_size.tex
+\openout6 = `explanation.listing'.
+
+
+(explanation.listing)) [99] (generated/q_measured.tex)
+(generated/q_tradeoff.tex) (generated/q_nf4.tex) [100]
+Underfull \hbox (badness 1365) in paragraph at lines 302--302
+[]|\T1/lmr/m/n/9 (+20) Usually slower than fp16;
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 302--302
+[]|\T1/lmr/m/n/9 (+20) SmoothQuant
+ []
+
+
+Underfull \hbox (badness 1097) in paragraph at lines 302--302
+[]|\T1/lmr/m/n/9 (+20) Simple for-mats lose more
+ []
+
+[101]) (chapters/23_finetuning.tex (generated/finetune_numbers.tex)
+(generated/ft_memory.tex) [102] (generated/ft_choices.tex)
+(generated/ft_squeeze.tex) [103] (generated/ft_outer.tex)
+(generated/ft_sizes.tex) [104] (generated/ft_worked.tex)
+(generated/ft_gradients.tex) [105] (generated/ft_merge.tex)
+(generated/code_lora_init.tex
+\openout6 = `explanation.listing'.
+
+ (explanation.listing)) [106]
+(generated/code_lora_forward.tex
+\openout6 = `explanation.listing'.
+
+ (explanation.listing))
+(generated/code_lora_merged.tex
+\openout6 = `explanation.listing'.
+
+ (explanation.listing))
+(generated/code_apply_lora.tex
+\openout6 = `explanation.listing'.
+
+ (explanation.listing))
+(generated/code_merge_lora.tex
+\openout6 = `explanation.listing'.
+
+ (explanation.listing) [107])
+(generated/code_count_trainable.tex
+\openout6 = `explanation.listing'.
+
+ (explanation.listing))
+(generated/ft_results.tex) (generated/ft_scatter.tex) [108]
+(generated/ft_forget.tex) (generated/ft_robust.tex) [109]
+(generated/ft_spectrum.tex) (generated/ft_spectrum_table.tex) [110]
+(generated/ft_truncate.tex)
+Underfull \hbox (badness 2269) in paragraph at lines 312--312
+[]|\T1/lmr/m/n/9 (+20) Often closer to full fine-
+ []
+
+[111]) (chapters/24_references.tex [112] [113] [114]
+Overfull \hbox (29.13202pt too wide) in paragraph at lines 105--128
  [] 
  []
 
-) [95] (explanation.aux)
+) [115] (explanation.aux)
  ***********
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2024-01-04>
  ***********
 Package rerunfilecheck Info: File `explanation.out' has not changed.
-(rerunfilecheck)             Checksum: 7DAE09B5242F0DFFD1CA9663D8F9CCBF;4387.
+(rerunfilecheck)             Checksum: 4D02F1B4085926460F71224052920538;4766.
  ) 
 Here is how much of TeX's memory you used:
- 39100 strings out of 474485
- 790942 string characters out of 5743734
+ 40851 strings out of 474485
+ 826975 string characters out of 5743734
  2509542 words of memory out of 5000000
- 58254 multiletter control sequences out of 15000+600000
- 724895 words of font info for 392 fonts, out of 8000000 for 9000
+ 59554 multiletter control sequences out of 15000+600000
+ 733676 words of font info for 424 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 107i,13n,110p,4490b,1832s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 107i,13n,110p,25344b,1832s stack positions out of 10000i,1000n,20000p,200000b,200000s
 <C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmbx10.pf
 b><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmbx12.pf
-b><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmbx9.pfb
-><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmbxi10.pf
-b><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmex10.pf
-b><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi10.pf
-b><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi12.pf
-b><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi6.pfb
-><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi7.pfb>
-<C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi8.pfb><
-C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi9.pfb><C
-:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr10.pfb><C:
-/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr12.pfb><C:/
-Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr5.pfb><C:/Us
-ers/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr6.pfb><C:/User
-s/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr7.pfb><C:/Users/
-srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr8.pfb><C:/Users/sr
-vla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr9.pfb><C:/Users/srvl
-a/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmri10.pfb><C:/Users/srvl
-a/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmri8.pfb><C:/Users/srvla
-/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmri9.pfb><C:/Users/srvla/
-AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy10.pfb><C:/Users/srvla/
-AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy5.pfb><C:/Users/srvla/A
-ppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy6.pfb><C:/Users/srvla/Ap
-pData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy7.pfb><C:/Users/srvla/App
-Data/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy8.pfb><C:/Users/srvla/AppD
-ata/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy9.pfb><C:/Users/srvla/AppDa
-ta/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtk10.pfb><C:/Users/srvla/AppDa
-ta/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtt10.pfb><C:/Users/srvla/AppDa
-ta/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtt12.pfb><C:/Users/srvla/AppDa
-ta/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtt8.pfb><C:/Users/srvla/AppDat
-a/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtt9.pfb><C:/Users/srvla/AppData
-/Local/Programs/MiKTeX/fonts/type1/public/amsfonts/symbols/msbm10.pfb>
-Output written on explanation.pdf (95 pages, 1600230 bytes).
+b><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmbx8.pfb
+><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmbx9.pfb>
+<C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmbxi10.pfb
+><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmex10.pfb
+><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi10.pfb
+><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi12.pfb
+><C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi6.pfb>
+<C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi7.pfb><
+C:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi8.pfb><C
+:/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmmi9.pfb><C:
+/Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr10.pfb><C:/
+Users/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr12.pfb><C:/U
+sers/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr5.pfb><C:/Use
+rs/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr6.pfb><C:/Users
+/srvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr7.pfb><C:/Users/s
+rvla/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr8.pfb><C:/Users/srv
+la/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmr9.pfb><C:/Users/srvla
+/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmri10.pfb><C:/Users/srvla
+/AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmri8.pfb><C:/Users/srvla/
+AppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmri9.pfb><C:/Users/srvla/A
+ppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy10.pfb><C:/Users/srvla/A
+ppData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy5.pfb><C:/Users/srvla/Ap
+pData/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy6.pfb><C:/Users/srvla/App
+Data/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy7.pfb><C:/Users/srvla/AppD
+ata/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy8.pfb><C:/Users/srvla/AppDa
+ta/Local/Programs/MiKTeX/fonts/type1/public/lm/lmsy9.pfb><C:/Users/srvla/AppDat
+a/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtk10.pfb><C:/Users/srvla/AppDat
+a/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtt10.pfb><C:/Users/srvla/AppDat
+a/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtt12.pfb><C:/Users/srvla/AppDat
+a/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtt8.pfb><C:/Users/srvla/AppData
+/Local/Programs/MiKTeX/fonts/type1/public/lm/lmtt9.pfb><C:/Users/srvla/AppData/
+Local/Programs/MiKTeX/fonts/type1/public/amsfonts/symbols/msbm10.pfb>
+Output written on explanation.pdf (115 pages, 1813594 bytes).
 PDF statistics:
- 2277 PDF objects out of 2487 (max. 8388607)
- 1286 named destinations out of 1440 (max. 500000)
- 91981 words of extra memory for PDF output out of 106986 (max. 10000000)
+ 2703 PDF objects out of 2984 (max. 8388607)
+ 1517 named destinations out of 1728 (max. 500000)
+ 96093 words of extra memory for PDF output out of 106986 (max. 10000000)
 

@@ -6,14 +6,6 @@ little at a time, so that the probability given to the \emph{true} next word goe
 \texttt{data.py} (what to learn from), \texttt{evaluate.py} (how to measure it), \texttt{modeling.py} (the
 loss and the optimizer), and \texttt{train.py} (the loop that ties them together).
 
-\begin{careful}[State of the code]
-The pieces below are written and each one is checked by the script behind this document, but the entry points are
-not wired together yet. \texttt{train.py} and \texttt{bench.py} import their neighbours as top-level modules,
-\texttt{utils.py} defines \code{set_sedd} where they import \code{set_seed}, and both read \code{tc.eval_seed},
-a field \code{TrainConfig} does not have. Nothing in this document depends on that: the numbers come from calling
-the classes and functions directly.
-\end{careful}
-
 \subsection{Step 1: windows of text}
 
 Text is turned into token ids once, and saved as one long array of 16-bit integers

@@ -141,11 +141,11 @@
 \contentsline {subsection}{\numberline {19.1}Step 1: windows of text}{80}{subsection.19.1}%
 \contentsline {subsection}{\numberline {19.2}Step 2: the shift and the loss}{81}{subsection.19.2}%
 \contentsline {subsection}{\numberline {19.3}Step 3: three ways to say the same number}{82}{subsection.19.3}%
-\contentsline {subsection}{\numberline {19.4}Step 4: the optimizer}{83}{subsection.19.4}%
-\contentsline {subsection}{\numberline {19.5}Step 5: the learning rate}{84}{subsection.19.5}%
-\contentsline {subsection}{\numberline {19.6}Step 6: one optimizer step}{85}{subsection.19.6}%
-\contentsline {subsection}{\numberline {19.7}Step 7: how much compute was that?}{86}{subsection.19.7}%
-\contentsline {subsection}{\numberline {19.8}The recipe, in one place}{87}{subsection.19.8}%
+\contentsline {subsection}{\numberline {19.4}Step 4: the optimizer}{82}{subsection.19.4}%
+\contentsline {subsection}{\numberline {19.5}Step 5: the learning rate}{83}{subsection.19.5}%
+\contentsline {subsection}{\numberline {19.6}Step 6: one optimizer step}{84}{subsection.19.6}%
+\contentsline {subsection}{\numberline {19.7}Step 7: how much compute was that?}{85}{subsection.19.7}%
+\contentsline {subsection}{\numberline {19.8}The recipe, in one place}{86}{subsection.19.8}%
 \contentsline {section}{\numberline {20}Generation: from probabilities to text}{87}{section.20}%
 \contentsline {subsection}{\numberline {20.1}The loop}{87}{subsection.20.1}%
 \contentsline {subsection}{\numberline {20.2}Choosing the next word}{88}{subsection.20.2}%
@@ -157,4 +157,26 @@
 \contentsline {subsection}{\numberline {21.4}A planned ablation: how many key/value heads?}{91}{subsection.21.4}%
 \contentsline {subsection}{\numberline {21.5}Is the difference real? Seeds, mean and deviation}{92}{subsection.21.5}%
 \contentsline {subsection}{\numberline {21.6}Continuous integration}{92}{subsection.21.6}%
-\contentsline {section}{References}{93}{subsection.21.6}%
+\contentsline {section}{\numberline {22}Quantization: \texttt {quantize.py}}{93}{section.22}%
+\contentsline {subsection}{\numberline {22.1}The problem: every weight costs memory, twice}{93}{subsection.22.1}%
+\contentsline {subsection}{\numberline {22.2}Step 1: scale and round}{93}{subsection.22.2}%
+\contentsline {subsection}{\numberline {22.3}Step 2: the whole recipe by hand}{94}{subsection.22.3}%
+\contentsline {subsection}{\numberline {22.4}Step 3: why the output barely changes}{94}{subsection.22.4}%
+\contentsline {subsection}{\numberline {22.5}Step 4: outliers, and one scale per group}{96}{subsection.22.5}%
+\contentsline {subsection}{\numberline {22.6}Step 5: how many bits is it really?}{96}{subsection.22.6}%
+\contentsline {subsection}{\numberline {22.7}Step 6: the code, line by line}{97}{subsection.22.7}%
+\contentsline {subsection}{\numberline {22.8}Step 7: what the choices cost, measured}{100}{subsection.22.8}%
+\contentsline {subsection}{\numberline {22.9}Step 8: levels that are not equally spaced (the NF4 idea)}{101}{subsection.22.9}%
+\contentsline {subsection}{\numberline {22.10}Where this fits among the real methods}{101}{subsection.22.10}%
+\contentsline {section}{\numberline {23}Fine-tuning with LoRA: \texttt {lora.py}}{102}{section.23}%
+\contentsline {subsection}{\numberline {23.1}The problem: teaching a trained model something new}{102}{subsection.23.1}%
+\contentsline {subsection}{\numberline {23.2}What should be trained?}{103}{subsection.23.2}%
+\contentsline {subsection}{\numberline {23.3}The idea: a correction made of two thin matrices}{103}{subsection.23.3}%
+\contentsline {subsection}{\numberline {23.4}The forward pass, by hand}{105}{subsection.23.4}%
+\contentsline {subsection}{\numberline {23.5}Where to start: $B=0$ and $A$ random}{105}{subsection.23.5}%
+\contentsline {subsection}{\numberline {23.6}Merging: after training the extra cost disappears}{106}{subsection.23.6}%
+\contentsline {subsection}{\numberline {23.7}The code, line by line}{106}{subsection.23.7}%
+\contentsline {subsection}{\numberline {23.8}Measured: teaching the model to write in capitals}{108}{subsection.23.8}%
+\contentsline {subsection}{\numberline {23.9}Why a low rank can be enough}{110}{subsection.23.9}%
+\contentsline {subsection}{\numberline {23.10}Where this fits among the real methods}{112}{subsection.23.10}%
+\contentsline {section}{References}{113}{tcbrasternum.19.2}%

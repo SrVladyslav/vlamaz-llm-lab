@@ -1,6 +1,3 @@
-(*@\srcln{19}@*)def fmt(values, digits=4):
-(*@\srcln{45}@*)    if len(values) == 1:
-(*@\srcln{46}@*)        return f"{values[0]:.{digits}f}"
-(*@\srcln{47}@*)    return (
-(*@\srcln{48}@*)        f"{statistics.mean(values):.{digits}f} (*@$\pm$@*) {statistics.stdev(values):.{digits}f}"
-(*@\srcln{49}@*)    )
+(*@\srcln{218}@*)def count_trainable(model: nn.Module) -> tuple[int, int]:
+(*@\srcln{223}@*)    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+(*@\srcln{224}@*)    return trainable, sum(p.numel() for p in model.parameters())

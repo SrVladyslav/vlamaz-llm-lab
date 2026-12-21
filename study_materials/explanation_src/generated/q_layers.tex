@@ -1,0 +1,11 @@
+\begin{tabular}{lrrrr}\toprule
+Layer (block 0) & shape & groups of 128 & fp32 bytes & int4 bytes\\\midrule
+\code{self_attn.q_proj} & $128\times128$ & 1 & 65\,536 & 8\,448\\
+\code{self_attn.k_proj} & $64\times128$ & 1 & 32\,768 & 4\,224\\
+\code{self_attn.v_proj} & $64\times128$ & 1 & 32\,768 & 4\,224\\
+\code{self_attn.o_proj} & $128\times128$ & 1 & 65\,536 & 8\,448\\
+\code{mlp.gate_proj} & $344\times128$ & 1 & 176\,128 & 22\,704\\
+\code{mlp.up_proj} & $344\times128$ & 1 & 176\,128 & 22\,704\\
+\code{mlp.down_proj} & $128\times344$ & 3 & 176\,128 & 22\,784\\
+\midrule \code{lm_head} & $65\times128$ & \multicolumn{3}{l}{skipped: tied to the embeddings}\\
+\bottomrule\end{tabular}

@@ -1,0 +1,331 @@
+\input{generated/quant_numbers}
+\section{Quantization: \texttt{quantize.py}}
+\label{sec:quant}
+
+\subsection{The problem: every weight costs memory, twice}
+
+A trained model is mostly large matrices. In bf16 each weight takes 2 bytes. That is paid once to \emph{store} the
+model, and again to \emph{read} it: when text is generated one token at a time, every weight travels from the GPU
+memory to the arithmetic units once per token. The arithmetic is fast; the travel is not. This is why decoding is
+called \emph{memory-bound}, and why
+\[
+  \text{tokens per second}\ \le\ \frac{\text{memory bandwidth (bytes per second)}}{\text{bytes of weights read per token}}.
+\]
+\begin{panel}
+\fitfig{q_memory}
+\figcap{Llama 3 8B, about $8.03\times10^9$ parameters, if all of them were stored in each format. The last column
+is only the upper bound of the formula for an assumed bandwidth of 100\,GB/s. It ignores the KV cache and all
+computation.}
+\end{panel}
+\textbf{Quantization} stores each weight with fewer bits. Nothing else in the model changes.
+
+\subsection{Step 1: scale and round}
+
+A $b$-bit signed integer can only be one of a few whole numbers. Weights are small fractions. So we choose the size
+of one step, the \emph{scale} $s$, and count how many steps each weight is:
+\[
+  q_{\max}=2^{\,b-1}-1,\qquad
+  s=\frac{\max|w|}{q_{\max}},\qquad
+  q=\mathrm{round}\!\left(\frac{w}{s}\right),\qquad
+  \hat w=q\cdot s .
+\]
+One bit holds the sign, so $q_{\max}$ is $127$ for int8 and $7$ for int4. Dividing by $\max|w|$ makes the largest
+weight land exactly on $\pm q_{\max}$: the whole integer range is used and nothing is cut off.
+\begin{panel}
+\fitfig{q_numberline}
+\figcap{The row $w=(0.50,-0.20,0.10,0.03)$. Each dot moves to the nearest tick, and only the tick number is stored.
+The same range with int8 has ticks 18 times closer.}
+\end{panel}
+
+\begin{why}[Why symmetric, without a zero-point]
+The general (\emph{affine}) recipe is $w\approx s\,(q-z)$, where the integer $z$ moves the range so that it can
+cover, say, $[0,6]$ without wasting levels on negative numbers. Weights are roughly centred on zero, so there is
+little to gain. With $z=0$ there is nothing extra to store, nothing to subtract before multiplying, and a weight
+of exactly $0$ stays exactly $0$.
+\end{why}
+
+\subsection{Step 2: the whole recipe by hand}
+
+Three output neurons, four inputs, int4. Each row gets its \emph{own} scale, because each row is one neuron and
+neurons differ in size: with one scale for the whole matrix, the loudest neuron would set the step for all the
+others.
+\begin{panel}
+\fitfig{q_worked}
+\figcap{Steps 1 to 6 of \code{quantize_weight} and \code{dequantize_weight} on a $3\times4$ matrix.}
+\end{panel}
+
+\textbf{The error has a hard limit.} Rounding changes a number by at most one half, $q=w/s+\delta$ with
+$|\delta|\le\tfrac12$. Multiply by $s$:
+\[
+  \hat w-w=q\,s-w=\delta\,s\qquad\Longrightarrow\qquad \boxed{\;|\hat w-w|\le \frac s2\;}
+\]
+So the whole game is to make $s$ small: use more levels ($b$ larger), or compute $s$ from fewer, more similar,
+weights.
+
+\subsection{Step 3: why the output barely changes}
+
+A neuron does not use one weight, it uses a \emph{sum}: $y=x\cdot w$. With the rounded weights,
+\[
+  \hat y=x\cdot\hat w=x\cdot(w+e)=\underbrace{x\cdot w}_{\text{the old answer}}+\underbrace{x\cdot e}_{\text{the damage}},
+  \qquad e=\hat w-w .
+\]
+For the first row above and the input $x=(2,1,1,1)$:
+{\footnotesize\input{generated/q_dot.tex}}
+int8 is off by one thousandth; int4 is off by \qnDotErrFour. With only four inputs there is little room for errors
+to cancel. A real neuron sums hundreds or thousands of them.
+
+\textbf{What an error looks like.} It depends only on where $w$ falls between two ticks:
+\begin{panel}
+\fitfig{q_sawtooth}
+\figcap{Left: a sawtooth that never leaves $\pm s/2$. Right: a histogram of those errors. All sizes are about
+equally likely.}
+\end{panel}
+So a good model of the error is a random number, uniform in $[-s/2,s/2]$. Its mean is zero and its variance is
+\[
+  \mathrm{Var}(e)=\frac1s\int_{-s/2}^{s/2}e^2\,de=\frac{s^2}{12}.
+\]
+If the errors of different weights are independent, variances add:
+\[
+  \mathrm{Var}(x\cdot e)=\sum_i x_i^2\,\mathrm{Var}(e_i)=\frac{s^2}{12}\,\|x\|^2
+  \qquad\Longrightarrow\qquad
+  \text{typical damage}=\frac{s\,\|x\|}{\sqrt{12}} .
+\]
+Checked on 4000 random neurons with 128 inputs:
+
+\begin{center}\small
+\begin{tabular}{lccc}
+\toprule & predicted & measured & relative to the output itself\\\midrule
+int8 & \qnPredEight & \qnMeasEight & \qnRelEight\%\\
+int4 & \qnPredFour & \qnMeasFour & \qnRelFour\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{why}[The intuition]
+Think of 128 people each making a small random mistake, some too high and some too low. The total does not grow
+like 128 mistakes; it grows like $\sqrt{128}\approx11$ of them, because most cancel. On top of that, a trained
+network is tolerant to a little noise in its weights. The first part is arithmetic; the second is an observation
+about trained models, and the only way to know is to measure the loss (step 7).
+\end{why}
+
+\textbf{One bit is worth a factor of two.} Each extra bit doubles the number of ticks, so $s$, and with it the
+error, is halved. The noise \emph{power} falls four times, which in engineering units is
+$10\log_{10}4\approx6$\,dB per bit.
+\begin{panel}
+\fitfig{q_bits}
+\figcap{Measured on the \code{gate_proj} weights of the first layer of the trained model in \texttt{runs/llama}.}
+\end{panel}
+
+\subsection{Step 4: outliers, and one scale per group}
+
+The scale is set by the \emph{largest} weight it covers. One large weight makes the ticks coarse for every
+neighbour that shares its scale, and small neighbours can round to zero. int4 has only 15 levels, so it feels this
+far more than int8. The cure is to share each scale among fewer weights.
+\begin{panel}
+\fitfig{q_outlier}
+\figcap{The same row twice. With one scale, the $0.90$ forces steps of $0.129$ on everybody. With one scale per 4,
+the damage stays inside its own group: the mean error of the first four weights falls from \qnOutRow{} to
+\qnOutGroup.}
+\end{panel}
+
+\subsubsection*{When the row does not divide}
+
+A row of $n$ inputs has $\lceil n/g\rceil$ groups of size $g$, and the last one may be shorter. This is not a
+corner case here: with the default sizes, the gated MLP has $\lfloor 8\cdot128/3\rfloor=341$, rounded up to $344$
+(Section~\ref{sec:mlp}), and $344=2\cdot128+88$. The code appends zeros, cuts the row into equal pieces, and drops
+the zeros again. A zero can never be the maximum of $|w|$, so no scale changes.
+\begin{panel}
+\fitfig{q_padding}
+\figcap{Padding, one scale per group, and the result with the original shape.}
+\end{panel}
+
+\subsection{Step 5: how many bits is it really?}
+
+The scales must be stored too. With one fp16 scale (16 bits) for every $g$ weights:
+\[
+  \text{bits per weight}=b+\frac{16}{g},\qquad
+  \text{compression against bf16}=\frac{16}{b+16/g}.
+\]
+\begin{center}\small
+\begin{tabular}{lccc}
+\toprule & bits per weight & smaller than bf16 & largest step\\\midrule
+int8, row of 4096 & $8.004$ & $2.0\times$ & $\max|w|/127$\\
+int4, groups of 128 & $4.125$ & $3.9\times$ & $\max|w|/7$ (128 weights)\\
+int4, groups of 32 & $4.5$ & $3.6\times$ & $\max|w|/7$ (32 weights)\\
+int4, groups of 8 & $6$ & $2.7\times$ & $\max|w|/7$ (8 weights)\\
+\bottomrule
+\end{tabular}
+\end{center}
+Small groups buy accuracy with memory. At groups of 8 an ``int4'' model spends 6 bits per weight.
+
+\textbf{Packing.} PyTorch has no 4-bit tensor type in ordinary use, so the code keeps each int4 value in a whole
+\code{int8} byte. Real formats put two in one byte:
+\begin{panel}
+\fitfig{q_packing}
+\figcap{$-3$ is \texttt{1101} in 4-bit two's complement and $5$ is \texttt{0101}. Reading them back means
+splitting the byte and restoring the sign. This is an illustration: the repository does not implement it.}
+\end{panel}
+\code{model_size_bytes} counts as if the values were packed, so it reports the size the format \emph{would} take.
+
+\subsection{Step 6: the code, line by line}
+
+\repo{quantize_weight}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{4.9cm}X@{}}
+\toprule Command & What it does, and why\\\midrule
+\code{2 ** (bits - 1) - 1} & The largest integer: one bit is the sign.\\
+\code{-(-in_f // g)} & Ceiling division: the number of groups, counting a short last one.\\
+\code{F.pad(w, (0, pad))} & Appends zeros at the end of the last dimension so the row cuts into equal pieces.\\
+\code{.reshape(out_f, n_groups, g)} & Looks at each row as blocks. No numbers change.\\
+\code{.abs().amax(dim=-1, keepdim=True)} & Largest size in each block. \code{keepdim} leaves a dimension of
+size 1, so the scale lines up with its block in the division.\\
+\code{.clamp(min=1e-8)} & A block of zeros would give $s=0$ and then $0/0$.\\
+\code{torch.round(wg / scales)} & The number of steps. The only place where information is lost.\\
+\code{.clamp(-q_max - 1, q_max)} & A safety net so rounding noise can never overflow the integer type.\\
+\code{.to(torch.int8)} & One byte per value instead of four.\\
+\code{[:, :in_f].contiguous()} & Drops the padding and makes a compact copy.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\repo{dequantize_weight}
+The reverse: cut into the same blocks, convert to float, and let \code{scales.unsqueeze(-1)} broadcast each scale
+over its block. \code{group_size} can be left out only when the row divides exactly, because then it is
+$n/\text{(number of groups)}$.
+
+\repo{quant_init}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{4.9cm}X@{}}
+\toprule Command & What it does, and why\\\midrule
+\code{linear.weight.data.float()} & The raw weights without gradient tracking, in fp32 for exact scales.\\
+\code{register_buffer("qweight", q)} & A tensor that belongs to the module (it follows \code{.to(device)} and is
+saved) but is not trained. Integers have no gradient, so it could not be a parameter.\\
+\code{s.to(torch.float16)} & Halves the cost of the scales. Its own rounding, about $0.05\%$, is negligible next
+to that of the weights.\\
+\code{nn.Parameter(..., requires_grad=False)} & The bias is tiny, so it stays in float, frozen.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\repo{quant_forward}
+\begin{panel}
+\fitfig{q_forward}
+\figcap{What happens on every forward pass.}
+\end{panel}
+\begin{careful}[This version saves storage, not time]
+The float matrix is rebuilt in every call, so while a layer runs it needs the memory of the float weights plus the
+integers, and it does more work than \code{nn.Linear}. It is the right tool to learn what quantization does to
+\emph{accuracy}. Real kernels multiply straight from the packed integers, a block at a time, and only then does
+reading fewer bytes make generation faster.
+\end{careful}
+
+\repo{quantize_model}
+\code{named_modules()} lists every module of the tree and \code{named_children()} its direct children, because a
+module can only replace those. Both are copied with \code{list(...)} first: the loop changes the tree it walks.
+\code{setattr} puts the new module under the old name, so the parent calls it without knowing. For one block of
+the trained model:
+\begin{center}\small\input{generated/q_layers.tex}\end{center}
+\begin{why}[Why \texttt{lm\_head} is skipped]
+With weight tying, \code{lm_head} and \code{embed_tokens} are \emph{one} float matrix (Section~\ref{sec:assembly}).
+Quantizing \code{lm_head} would add a second, integer copy while the embedding still needs the float one: more
+memory, not less. Its errors would also go straight into the predicted probabilities.
+\end{why}
+
+\repo{quant_size}
+\code{numel()} is the number of values and \code{element_size()} the bytes of each. Quantized weights are buffers,
+so the first loop counts them (with 2 bytes per scale); the second counts everything still in float.
+
+\subsection{Step 7: what the choices cost, measured}
+
+The trained model of \texttt{runs/llama} (Tiny Shakespeare, 4 layers, about 0.73\,M parameters) was quantized with
+\code{quantize_model} and evaluated with \code{evaluate_loss} on the same 50 fixed validation batches.
+\begin{center}\small\input{generated/q_measured.tex}\end{center}
+``Weight error'' is $\|\hat W-W\|/\|W\|$ over all quantized layers. ``Smaller by'' is against fp32; against bf16,
+halve it.
+\begin{panel}
+\fitfig{q_tradeoff}
+\figcap{Loss against size. Down and to the left is better. The dashed line is the float model.}
+\end{panel}
+
+\begin{why}[How to read these numbers]
+\begin{itemize}[leftmargin=*]
+  \item \textbf{int8 is free here}: the loss moves by less than $0.001$.
+  \item \textbf{int4 costs a little} (\qnLossRow{} against \qnLossFloat) for a model about 7 times smaller than
+        fp32.
+  \item \textbf{Groups lower the weight error but hardly the loss} on this model. The differences between the
+        three group sizes and the row are a few thousandths, from one model and one set of batches: too small to
+        rank them. Small groups matter when rows are long and have outliers, which this tiny model barely has.
+  \item \textbf{There is a cliff.} Going from 3 to 2 bits, the loss jumps from \qnLossThree{} to \qnLossTwo.
+\end{itemize}
+A weight error of $12\%$ sounds large, yet the loss barely moves: weight error is not the same thing as model
+quality. Always measure the loss.
+\end{why}
+
+\subsection{Step 8: levels that are not equally spaced (the NF4 idea)}
+
+Trained weights are not spread evenly: most are near zero and few are large. Equal steps spend as many levels on
+the rare large values as on the crowded middle. \textbf{NF4} (QLoRA) uses 16 levels taken from the quantiles of a
+normal distribution, so they are dense where the weights are.
+\begin{panel}
+\fitfig{q_nf4}
+\figcap{Histogram of the \code{gate_proj} weights. Below it, the 15 levels of symmetric int4 and 16 levels at the
+quantiles of a normal distribution. The second set illustrates the idea; it is not the exact NF4 table.}
+\end{panel}
+Rounding these weights to the nearest level gives a relative error of \qnNfUniform\% with equal steps and
+\qnNfQuantile\% with the quantile levels. The price: rounding becomes a search in a table instead of one division,
+and dequantizing a lookup instead of one multiplication. The repository leaves it as an exercise.
+
+\subsection{Where this fits among the real methods}
+
+\textbf{Weight-only or weights and activations?} Here only the weights are integers; the activations stay in float
+and so does the matrix product. Quantizing activations too allows integer arithmetic, but activations in language
+models have large outliers, and they change with every input, so their scales are harder to choose.
+
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}p{2.3cm}p{5.2cm}X X@{}}
+\toprule Method & Idea & Good & Bad\\\midrule
+This code & Round to the nearest level, scale from the maximum & Short, no data needed, instant & Not faster; plain
+rounding, so less accurate than GPTQ or AWQ\\
+LLM.int8 \cite{llmint8} & int8 weights and activations; outlier columns stay fp16 & Almost no quality loss &
+Usually slower than fp16; only 2 times smaller\\
+GPTQ \cite{gptq} & Rounds a column at a time and corrects the rest, using sample data & Much better int4 & Needs
+calibration data and time\\
+AWQ \cite{awq} & Uses activations to find important input channels and rescales them & Good int4, no
+backpropagation & Needs calibration data\\
+SmoothQuant \cite{smoothquant} & Moves the difficulty from activations to weights by rescaling & Enables int8
+activations & Needs calibration data\\
+GGUF (Q4\_0) & File format of \texttt{llama.cpp}: int4 in groups of 32 & Runs well on CPUs and laptops & Simple
+formats lose more than GPTQ or AWQ\\
+NF4 \cite{qlora} & Non-equal levels, one scale per block of 64 & No calibration; used to fine-tune with LoRA & Table
+lookup\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\proscons{
+  \item Model 4 to 8 times smaller than fp32, so bigger models fit.
+  \item In real kernels, fewer bytes to read, so faster decoding.
+  \item No retraining and no calibration data.
+  \item Activations are untouched, so their outliers are no problem.
+}{
+  \item Lossy: the model is not the same, and the damage must be measured.
+  \item No arithmetic saved: FLOPs are unchanged.
+  \item Inference only: rounding gives no useful gradient.
+  \item The quantized \code{state_dict} has different keys, so \code{from_pretrained} cannot load it as is.
+}
+
+\begin{careful}[Limits of this implementation]
+\begin{itemize}[leftmargin=*]
+  \item It dequantizes on every forward: it saves stored memory, not time.
+  \item int4 values occupy a full byte; only \code{model_size_bytes} pretends they are packed.
+  \item \code{bits} is not validated: more than 8 does not fit in \code{int8}, and 1 divides by zero.
+  \item fp16 scales lose precision below about $6\times10^{-5}$, which needs a block of tiny weights.
+  \item Every \code{nn.Linear} is quantized, including the router of a MoE model, where a small error can change
+        which experts are chosen.
+\end{itemize}
+\end{careful}
+
+\begin{paper}
+Affine and symmetric integer quantization: Jacob et al.\ \cite{jacob}. int8 for transformers and the outlier
+problem: LLM.int8 \cite{llmint8}. int4 with groups: GPTQ \cite{gptq} and AWQ \cite{awq}. NF4: QLoRA \cite{qlora}.
+\end{paper}

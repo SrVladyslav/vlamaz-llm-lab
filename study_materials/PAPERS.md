@@ -1,6 +1,6 @@
 # Papers
 
-The key papers behind the attention, normalization, positional encoding, model assembly, training and generation code. This is not the full
+The key papers behind the attention, normalization, positional encoding, model assembly, training, generation, quantization and fine-tuning code. This is not the full
 history of each idea, only what you need to read to follow the code.
 
 ## Attention
@@ -49,6 +49,27 @@ Sinusoidal positions come from *Attention Is All You Need*, listed above.
 | [Scaling Laws for Neural Language Models](https://arxiv.org/abs/2001.08361) | Kaplan et al. | 2020 | Loss as a power law of the non-embedding parameter count | `params_non_embedding` in [train.py](../src/train.py) |
 | [PaLM: Scaling Language Modeling with Pathways](https://arxiv.org/abs/2204.02311) | Chowdhery et al. | 2022 | The FLOPs-per-token formula and the MFU | `flops_per_token` in [modeling.py](../src/model/modeling.py) |
 | [Training Compute-Optimal Large Language Models](https://arxiv.org/abs/2203.15556) | Hoffmann et al. | 2022 | About 20 training tokens per parameter for a fixed compute budget | token budget of [tinystories_llama.yaml](../configs/experiments/tinystories_llama.yaml) |
+
+## Quantization
+
+| Paper | Authors | Year | What it introduced | Used in |
+| ----- | ------- | ---- | ------------------ | ------- |
+| [Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference](https://arxiv.org/abs/1712.05877) | Jacob et al. | 2017 | The affine and symmetric mapping between floats and integers | `quantize_weight` in [quantize.py](../src/quant/quantize.py) |
+| [LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale](https://arxiv.org/abs/2208.07339) | Dettmers et al. | 2022 | int8 for large transformers, with outliers handled apart | `bits=8` in [quantize.py](../src/quant/quantize.py) |
+| [GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers](https://arxiv.org/abs/2210.17323) | Frantar et al. | 2022 | int4 weights with error-correcting rounding | `group_size` in [quantize.py](../src/quant/quantize.py) |
+| [AWQ: Activation-aware Weight Quantization](https://arxiv.org/abs/2306.00978) | Lin et al. | 2023 | Protect the important channels before rounding | comparison only |
+| [SmoothQuant](https://arxiv.org/abs/2211.10438) | Xiao et al. | 2022 | Move activation outliers into the weights | comparison only |
+| [QLoRA: Efficient Finetuning of Quantized LLMs](https://arxiv.org/abs/2305.14314) | Dettmers et al. | 2023 | NF4: non-uniform 4-bit levels | comparison only |
+
+## Fine-tuning
+
+| Paper | Authors | Year | What it introduced | Used in |
+| ----- | ------- | ---- | ------------------ | ------- |
+| [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685) | Hu et al. | 2021 | A frozen weight plus a trainable low-rank correction `B @ A` | [lora.py](../src/finetune/lora.py) |
+| [Intrinsic Dimensionality Explains the Effectiveness of Language Model Fine-Tuning](https://arxiv.org/abs/2012.13255) | Aghajanyan et al. | 2020 | Fine-tuning needs far fewer degrees of freedom than the model has parameters | background |
+| [Parameter-Efficient Transfer Learning for NLP](https://arxiv.org/abs/1902.00751) | Houlsby et al. | 2019 | Adapters: small new layers trained inside a frozen model | comparison only |
+| [Prefix-Tuning: Optimizing Continuous Prompts for Generation](https://arxiv.org/abs/2101.00190) | Li, Liang | 2021 | Train only extra vectors that the attention can read | comparison only |
+| [DoRA: Weight-Decomposed Low-Rank Adaptation](https://arxiv.org/abs/2402.09353) | Liu et al. | 2024 | LoRA on the direction of the weights, with the length trained apart | comparison only |
 
 ## Generation
 

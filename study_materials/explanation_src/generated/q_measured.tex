@@ -1,0 +1,11 @@
+\begin{tabular}{lrrrrr}\toprule
+Weights & model (KB) & smaller by & weight error & val loss & change\\\midrule
+float (fp32) & 2938 & 1.0$\times$ & 0.00\% & 1.5662 & --\\
+int8, per row & 772 & 3.8$\times$ & 0.65\% & 1.5661 & $-0.0001$\\
+int4, per row & 410 & 7.2$\times$ & 11.77\% & 1.5719 & $+0.0057$\\
+int4, groups of 128 & 412 & 7.1$\times$ & 11.51\% & 1.5729 & $+0.0067$\\
+int4, groups of 32 & 446 & 6.6$\times$ & 9.56\% & 1.5729 & $+0.0067$\\
+int4, groups of 8 & 582 & 5.1$\times$ & 7.12\% & 1.5690 & $+0.0028$\\
+3 bits, groups of 32 & 355 & 8.3$\times$ & 22.35\% & 1.5836 & $+0.0174$\\
+2 bits, groups of 32 & 265 & 11.1$\times$ & 65.35\% & 2.1167 & $+0.5505$\\
+\bottomrule\end{tabular}
