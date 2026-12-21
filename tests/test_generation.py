@@ -52,10 +52,11 @@ def test_sampling_stays_inside_the_vocabulary():
     assert out.min() >= 0 and out.max() < 64
 
 
-def test_exceeding_context_raises():
+def test_generating_past_the_context_slides_the_window():
     m = _model()  # max_position_embeddings = 64
     prompt = torch.zeros((1, 1), dtype=torch.long)
-    # The last token is appended but never fed back: 1 + 63 fed tokens fit.
-    m.generate(prompt, 64)
-    with pytest.raises(ValueError):
-        m.generate(prompt, 65)
+    out = m.generate(prompt, 70, do_sample=False)
+    assert out.shape == (1, 71)
+    # The last token was predicted from the 64 tokens before it, no more.
+    window = out[:, -65:-1]
+    assert torch.equal(m(window).logits[:, -1].argmax(dim=-1), out[:, -1])
